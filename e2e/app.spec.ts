@@ -84,6 +84,20 @@ test("keeps writing, side by side with interventions, and stops", async ({ page 
   expect(errors).toEqual([]);
 });
 
+test("finds the known induction heads", async ({ page }) => {
+  await ready(page);
+  const induction = page.getByRole("group", { name: "Induction heads" });
+  await page.getByRole("button", { name: "Find induction heads" }).click();
+  await expect(page.locator("#tokens .tok")).toHaveCount(18, { timeout: 60_000 });
+  // Induction heads reported for GPT-2 small (Olsson et al. 2022 and follow-ups).
+  const known = ["5:1", "5:5", "6:9", "7:2", "7:10"];
+  const found = await induction.locator("[data-head]").evaluateAll((bs) => bs.map((b) => (b as HTMLElement).dataset.head!));
+  expect(found.filter((h) => known.includes(h)).length).toBeGreaterThanOrEqual(2);
+  await induction.locator("[data-head]").first().click();
+  await expect(page.locator("#layer")).toHaveValue(found[0].split(":")[0]);
+  await expect(induction.locator("[data-head]").first()).toHaveAttribute("aria-pressed", "true");
+});
+
 test("theme toggle and credits", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Light theme" }).click();

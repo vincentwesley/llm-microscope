@@ -4,6 +4,7 @@ import "./brand/logo-resize";
 import { applyTheme, nextTheme, type Theme } from "./theme";
 import { drawGrid, drawHeat, gridHit, type HeatLayout, type Pattern } from "./ui/attention";
 import { delta, pct, showToken } from "./ui/format";
+import { rankHeads, ROLES } from "./ui/heads";
 import { GEN_TOKENS, MAX_TOKENS, type GenToken, type LensReply, type Reply, type RunReply, type Steer } from "./worker/protocol";
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
@@ -300,9 +301,45 @@ function show(r: RunReply): void {
       return li;
     }),
   );
+  renderRoles(r);
   redraw();
   requestLens(sel.query);
 }
+
+// ---- head roles ----
+const REPEAT = "The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy";
+function renderRoles(r: RunReply): void {
+  $("#roles").replaceChildren(
+    ...ROLES.map(({ role, name, about }) => {
+      const box = el("div", "role");
+      const top = rankHeads(pattern(r), r.ids, role).slice(0, 4);
+      const chips = el("div", "chips");
+      chips.setAttribute("role", "group");
+      chips.setAttribute("aria-label", `${name} heads`);
+      if (!top.length) chips.append(el("span", "hint", "Nothing to measure here: no token repeats. Try “Find induction heads”."));
+      for (const h of top) {
+        const b = el("button", "hs-chip", `L${h.layer}H${h.head}`);
+        b.type = "button";
+        b.dataset.head = `${h.layer}:${h.head}`;
+        b.append(el("span", "role__score", pct(h.score)));
+        b.title = `Mean attention on ${name.toLowerCase()} targets: ${pct(h.score)}`;
+        b.addEventListener("click", () => {
+          sel.layer = h.layer;
+          sel.head = h.head;
+          redraw();
+          $("#h-attn").scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+        });
+        chips.append(b);
+      }
+      box.append(el("h3", "", name), el("p", "hint", about), chips);
+      return box;
+    }),
+  );
+}
+$("#find-induction").addEventListener("click", () => {
+  promptEl.value = REPEAT;
+  request({ text: REPEAT });
+});
 
 const lensBody = $("#lens");
 function showLens(m: LensReply): void {
@@ -366,6 +403,7 @@ function redraw(): void {
   heatLayout = drawHeat(heat, p, sel.layer, sel.head, last.tokens, sel.query);
   heat.setAttribute("aria-label", `Attention pattern of layer ${sel.layer}, head ${sel.head}`);
 
+  document.querySelectorAll<HTMLButtonElement>("#roles [data-head]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.head === `${sel.layer}:${sel.head}`)));
   document.querySelectorAll<HTMLButtonElement>("#tokens .tok").forEach((b, i) => b.setAttribute("aria-pressed", String(i === sel.query)));
   $("#query-label").textContent = `“${showToken(last.tokens[sel.query])}”`;
   const T = p.T;

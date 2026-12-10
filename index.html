@@ -104,6 +104,15 @@
       <p id="attn-text" class="attn-text"></p>
     </section>
 
+    <section class="hs-card" aria-labelledby="h-roles">
+      <h2 id="h-roles">Head roles</h2>
+      <p class="hint">Some heads do one recognisable job. These are the heads that do each job most strongly on your prompt, scored by how much attention they put where that job says to look. Pick one to inspect it.</p>
+      <div id="roles" class="roles"></div>
+      <div class="row">
+        <button id="find-induction" class="hs-chip" type="button">Find induction heads</button>
+      </div>
+    </section>
+
     <section class="hs-card" aria-labelledby="h-lens">
       <h2 id="h-lens">Logit lens</h2>
       <p class="hint">Reads the model's running state after every layer as if it were the last one, for <span id="lens-pos" class="mono">the last token</span>. Shows at which depth the final guess appears. Click a token above to pick another position.</p>
