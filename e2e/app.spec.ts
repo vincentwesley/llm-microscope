@@ -30,6 +30,12 @@ test("predicts the indirect object and shows every head", async ({ page }) => {
     await expect(page.locator("#layer")).toHaveValue("11", { timeout: 1000 });
   }).toPass({ timeout: 15_000 });
   await expect(page.locator("#head")).toHaveValue("11");
+  // ...and arrow keys move the pick.
+  await grid.focus();
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.locator("#grid-readout")).toHaveText("Layer 10, head 10");
+  await expect(page.locator("#layer")).toHaveValue("10");
 
   // Picking a prediction appends it and predicts again.
   await page.locator("#preds .pred").first().click();

@@ -404,6 +404,7 @@ function redraw(): void {
   layerSel.value = String(sel.layer);
   headSel.value = String(sel.head);
   drawGrid(grid, p, sel, ablated);
+  gridReadout.textContent = headLabel(sel.layer, sel.head);
   heatLayout = drawHeat(heat, p, sel.layer, sel.head, last.tokens, sel.query);
   heat.setAttribute("aria-label", `Attention pattern of layer ${sel.layer}, head ${sel.head}`);
 
@@ -490,6 +491,29 @@ for (const id of ["#steer-alpha", "#steer-layer", "#steer-plus", "#steer-minus"]
     if (id === "#steer-alpha" || steer()) rerun();
   });
 }
+
+const gridReadout = $("#grid-readout");
+function headLabel(layer: number, head: number): string {
+  return `Layer ${layer}, head ${head}${ablated.has(`${layer}:${head}`) ? " (switched off)" : ""}`;
+}
+grid.addEventListener("pointermove", (e) => {
+  if (!last) return;
+  const r = grid.getBoundingClientRect();
+  const hit = gridHit(grid, pattern(last), e.clientX - r.left, e.clientY - r.top);
+  gridReadout.textContent = hit ? `${headLabel(hit.layer, hit.head)} · click to pick` : headLabel(sel.layer, sel.head);
+});
+grid.addEventListener("pointerleave", () => {
+  gridReadout.textContent = headLabel(sel.layer, sel.head);
+});
+const ARROWS: Record<string, [number, number]> = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0] };
+grid.addEventListener("keydown", (e) => {
+  const d = ARROWS[e.key];
+  if (!d || !last) return;
+  e.preventDefault();
+  sel.layer = Math.min(last.nLayer - 1, Math.max(0, sel.layer + d[0]));
+  sel.head = Math.min(last.nHead - 1, Math.max(0, sel.head + d[1]));
+  redraw();
+});
 
 grid.addEventListener("click", (e) => {
   if (!last) return;

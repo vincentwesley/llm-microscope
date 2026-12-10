@@ -159,3 +159,8 @@ progress::-moz-progress-bar { background: var(--accent); }
 .share { margin-top: 0.25rem; }
 .share .meta { margin: 0; }
 .share__hint { font-size: 0.8rem; }
+
+/* Before the first run, and with JavaScript off */
+.empty { color: var(--fg-muted); font-style: italic; list-style: none; }
+.noscript { margin: 1rem auto; max-width: 46rem; }
+#grid:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
