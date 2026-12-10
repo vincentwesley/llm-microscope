@@ -4,8 +4,8 @@ import AxeBuilder from "@axe-core/playwright";
 // Loads the real 129 MB model (from the local preview server) and runs it on the CPU.
 test.setTimeout(180_000);
 
-async function ready(page: Page) {
-  await page.goto("/");
+async function ready(page: Page, url = "/") {
+  await page.goto(url);
   await expect(page.locator("#status-chip")).toHaveText("Ready", { timeout: 150_000 });
   await expect(page.locator("#preds li")).toHaveCount(10, { timeout: 60_000 });
 }
@@ -96,6 +96,28 @@ test("finds the known induction heads", async ({ page }) => {
   await induction.locator("[data-head]").first().click();
   await expect(page.locator("#layer")).toHaveValue(found[0].split(":")[0]);
   await expect(induction.locator("[data-head]").first()).toHaveAttribute("aria-pressed", "true");
+});
+
+test("a link restores the prompt, interventions and picked head", async ({ page }) => {
+  await ready(page, "/#p=1%2C+2%2C+3%2C+4%2C&off=9.6,10.0&to=Love&from=Hate&at=6&x=4&head=5.1");
+  await expect(page.locator("#prompt")).toHaveValue("1, 2, 3, 4,");
+  await expect(page.locator("#ablated .hs-chip")).toHaveCount(2);
+  await expect(page.locator("#steer-alpha-out")).toHaveText("4");
+  await expect(page.locator("#layer")).toHaveValue("5");
+  await expect(page.locator("#run-info")).toContainText("with interventions");
+
+  // The address follows what is on screen.
+  await page.getByRole("button", { name: "Clear" }).click();
+  await expect(page.locator("#run-info")).toContainText("with interventions", { timeout: 60_000 }); // steering is still on
+  await expect(page).not.toHaveURL(/off=/);
+  await expect(page).toHaveURL(/head=5\.1/);
+  await expect(page.getByRole("button", { name: "Copy link" })).toBeEnabled();
+
+  // Malformed links fall back to defaults without errors.
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await ready(page, "/#p=%E0%A4%A&off=%&head=99.99");
+  expect(errors).toEqual([]);
 });
 
 test("theme toggle and credits", async ({ page }) => {

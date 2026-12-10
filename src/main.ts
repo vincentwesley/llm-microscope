@@ -5,6 +5,7 @@ import { applyTheme, nextTheme, type Theme } from "./theme";
 import { drawGrid, drawHeat, gridHit, type HeatLayout, type Pattern } from "./ui/attention";
 import { delta, pct, showToken } from "./ui/format";
 import { rankHeads, ROLES } from "./ui/heads";
+import { fromHash, toHash, type PageState } from "./ui/state";
 import { GEN_TOKENS, MAX_TOKENS, type GenToken, type LensReply, type Reply, type RunReply, type Steer } from "./worker/protocol";
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
@@ -256,6 +257,8 @@ function show(r: RunReply): void {
   genOut.replaceChildren();
   $("#gen-info").textContent = "";
   genBtn.disabled = false;
+  $<HTMLButtonElement>("#share").disabled = false;
+  $("#share-info").textContent = "";
   const sameTokens = last?.ids.join() === r.ids.join();
   last = r;
   if (!sameTokens || sel.query >= r.ids.length) sel.query = r.ids.length - 1;
@@ -396,6 +399,7 @@ headSel.addEventListener("change", () => {
 function redraw(): void {
   renderAblated();
   if (!last) return;
+  syncHash(last);
   const p = pattern(last);
   layerSel.value = String(sel.layer);
   headSel.value = String(sel.head);
@@ -526,3 +530,51 @@ window.addEventListener("resize", () => {
   resizeTimer = window.setTimeout(redraw, 120);
 });
 renderAblated();
+
+// ---- shareable link ----
+/** The fragment this page last wrote, so our own updates don't trigger a reload of state. */
+let ownHash = "";
+function syncHash(r: RunReply): void {
+  const s = steer();
+  const h = toHash({ prompt: r.tokens.join(""), ablate: [...ablated], steer: s, layer: sel.layer, head: sel.head });
+  if (h === location.hash) return;
+  ownHash = h;
+  history.replaceState(null, "", h);
+}
+
+function applyState(s: Partial<PageState>): void {
+  if (s.prompt !== undefined) promptEl.value = s.prompt;
+  ablated.clear();
+  s.ablate?.forEach((k) => ablated.add(k));
+  if (s.layer !== undefined && s.head !== undefined) [sel.layer, sel.head] = [s.layer, s.head];
+  if (s.steer) {
+    $<HTMLInputElement>("#steer-plus").value = s.steer.plus;
+    $<HTMLInputElement>("#steer-minus").value = s.steer.minus;
+    steerLayer.value = String(s.steer.layer);
+    alphaEl.value = String(s.steer.alpha);
+  } else alphaEl.value = "0";
+  syncAlpha();
+  layerSel.value = String(sel.layer);
+  headSel.value = String(sel.head);
+  renderAblated();
+}
+
+const linked = fromHash(location.hash);
+if (linked) applyState(linked);
+window.addEventListener("hashchange", () => {
+  if (location.hash === ownHash) return;
+  const s = fromHash(location.hash);
+  if (!s) return;
+  applyState(s);
+  request({ text: promptEl.value });
+});
+
+const shareInfo = $("#share-info");
+$("#share").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(location.href);
+    shareInfo.textContent = "Link copied.";
+  } catch {
+    shareInfo.textContent = "Couldn't copy: use the address bar.";
+  }
+});

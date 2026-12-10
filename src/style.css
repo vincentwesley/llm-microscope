@@ -154,3 +154,8 @@ progress::-moz-progress-bar { background: var(--accent); }
 .role .hs-chip { font-family: var(--font-mono); text-transform: none; letter-spacing: 0; }
 .role .hs-chip[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 .role__score { color: var(--fg-muted); margin-left: 0.4em; }
+
+/* Share */
+.share { margin-top: 0.25rem; }
+.share .meta { margin: 0; }
+.share__hint { font-size: 0.8rem; }
