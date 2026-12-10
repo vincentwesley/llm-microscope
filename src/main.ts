@@ -4,7 +4,7 @@ import "./brand/logo-resize";
 import { applyTheme, nextTheme, type Theme } from "./theme";
 import { drawGrid, drawHeat, gridHit, type HeatLayout, type Pattern } from "./ui/attention";
 import { delta, pct, showToken } from "./ui/format";
-import { MAX_TOKENS, type LensReply, type Reply, type RunReply, type Steer } from "./worker/protocol";
+import { GEN_TOKENS, MAX_TOKENS, type GenToken, type LensReply, type Reply, type RunReply, type Steer } from "./worker/protocol";
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 
@@ -61,6 +61,9 @@ let busy = false;
 let jobId = 0;
 let pendingRun: { text?: string; ids?: number[] } | null = null;
 let pendingLens: number | null = null;
+let pendingGen = false;
+/** Id of the generation in progress, 0 when none. */
+let genJob = 0;
 
 function setStatus(chip: string, text: string, state: "loading" | "ready" | "error"): void {
   statusChip.textContent = chip;
@@ -72,6 +75,7 @@ function idle(): void {
   busy = false;
   runBtn.disabled = !ready;
   runBtn.textContent = "Run";
+  genDone();
   flush();
 }
 
@@ -93,6 +97,11 @@ worker.onmessage = (e: MessageEvent<Reply>) => {
   } else if (m.type === "lens") {
     showLens(m);
     idle();
+  } else if (m.type === "token") {
+    showGenToken(m);
+  } else if (m.type === "done") {
+    $("#gen-info").textContent = m.stopped ? "Stopped." : "Done. Greedy decoding: the model always takes its top guess, so it often repeats itself.";
+    idle();
   } else {
     if (!ready) setStatus("Error", `Could not load the model: ${m.message}`, "error");
     else $("#run-info").textContent = m.message;
@@ -105,6 +114,8 @@ worker.postMessage({ type: "load", base: `${import.meta.env.BASE_URL}model/` });
 function request(r: { text?: string; ids?: number[] }): void {
   pendingRun = r;
   pendingLens = null; // a new run supersedes any lens on the old one
+  pendingGen = false;
+  if (genJob) worker.postMessage({ type: "stop" }); // and any writing from the old prompt
   flush();
 }
 function requestLens(pos: number): void {
@@ -129,6 +140,10 @@ function steer(): Steer | null {
   };
 }
 
+function interventions() {
+  return { ablate: [...ablated].map((k) => k.split(":").map(Number) as [number, number]), steer: steer() };
+}
+
 function flush(): void {
   if (busy || !ready) return;
   if (pendingRun) {
@@ -136,9 +151,14 @@ function flush(): void {
     runBtn.disabled = true;
     runBtn.textContent = "Running…";
     $("#run-info").textContent = "";
-    const ablate = [...ablated].map((k) => k.split(":").map(Number) as [number, number]);
-    worker.postMessage({ type: "run", id: ++jobId, ...pendingRun, ablate, steer: steer() });
+    worker.postMessage({ type: "run", id: ++jobId, ...pendingRun, ...interventions() });
     pendingRun = null;
+  } else if (pendingGen && last) {
+    busy = true;
+    pendingGen = false;
+    genJob = ++jobId;
+    startGen(last);
+    worker.postMessage({ type: "generate", id: genJob, ids: last.ids, steps: GEN_TOKENS, ...interventions() });
   } else if (pendingLens !== null && last) {
     busy = true;
     worker.postMessage({ type: "lens", id: ++jobId, pos: pendingLens });
@@ -172,7 +192,69 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text = "
   return e;
 }
 
+// ---- keep writing ----
+const genBtn = $<HTMLButtonElement>("#gen");
+const genStop = $<HTMLButtonElement>("#gen-stop");
+const genOut = $("#gen-out");
+/** The prompt each stream continues, and the text written so far. */
+let gen: { prompt: string; text: [string, string] } | null = null;
+
+function startGen(r: RunReply): void {
+  const two = r.intervened;
+  gen = { prompt: r.tokens.join(""), text: ["", ""] };
+  genBtn.disabled = true;
+  genStop.hidden = false;
+  $("#gen-info").textContent = "Writing…";
+  genOut.classList.toggle("gen--two", two);
+  const cols = (two ? [0, 1] : [0]).map((stream) => {
+    const col = el("div", `gen__col${stream ? " gen__col--changed" : ""}`);
+    col.dataset.stream = String(stream);
+    if (two) col.append(el("h3", "", stream ? "With your changes" : "Original"));
+    const p = el("p", "gen__text mono");
+    p.append(el("span", "gen__prompt", gen!.prompt), el("span", "gen__new"));
+    const use = el("button", "hs-chip", "Use as prompt");
+    use.type = "button";
+    use.hidden = true;
+    use.addEventListener("click", () => {
+      if (!gen) return;
+      promptEl.value = gen.prompt + gen.text[stream];
+      request({ text: promptEl.value });
+    });
+    col.append(p, use);
+    return col;
+  });
+  genOut.replaceChildren(...cols);
+}
+
+function showGenToken(m: GenToken): void {
+  if (m.id !== genJob || !gen) return;
+  gen.text[m.stream] = m.text;
+  const col = genOut.querySelector<HTMLElement>(`[data-stream="${m.stream}"]`);
+  if (col) col.querySelector(".gen__new")!.textContent = m.text;
+}
+
+function genDone(): void {
+  if (!genJob) return;
+  genJob = 0;
+  genStop.hidden = true;
+  genBtn.disabled = !last;
+  genOut.querySelectorAll<HTMLButtonElement>(".hs-chip").forEach((b) => (b.hidden = false));
+}
+
+genBtn.addEventListener("click", () => {
+  pendingGen = true;
+  flush();
+});
+genStop.addEventListener("click", () => {
+  if (genJob) worker.postMessage({ type: "stop" });
+});
+
 function show(r: RunReply): void {
+  // Text written from an earlier prompt or earlier interventions no longer matches.
+  gen = null;
+  genOut.replaceChildren();
+  $("#gen-info").textContent = "";
+  genBtn.disabled = false;
   const sameTokens = last?.ids.join() === r.ids.join();
   last = r;
   if (!sameTokens || sel.query >= r.ids.length) sel.query = r.ids.length - 1;

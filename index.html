@@ -53,6 +53,17 @@
       <ol id="preds" class="preds"></ol>
     </section>
 
+    <section class="hs-card" aria-labelledby="h-gen">
+      <h2 id="h-gen">Keep writing</h2>
+      <p class="hint">Let the model continue the prompt, always taking its top guess. With interventions on, the untouched model writes alongside, so you can see what your changes do to whole sentences.</p>
+      <div class="row">
+        <button id="gen" class="hs-btn" type="button" disabled>Write 20 tokens</button>
+        <button id="gen-stop" class="hs-chip" type="button" hidden>Stop</button>
+      </div>
+      <div id="gen-out" class="gen"></div>
+      <p id="gen-info" class="meta mono" aria-live="polite"></p>
+    </section>
+
     <section class="hs-card" aria-labelledby="h-int">
       <h2 id="h-int">Interventions</h2>
       <p class="hint">Switch heads off or push the model in a direction. The next-word list then shows each change against the untouched run.</p>
