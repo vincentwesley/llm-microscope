@@ -37,7 +37,7 @@
       <progress id="status-bar" max="1" value="0" aria-label="Model download"></progress>
     </section>
 
-    <section class="hs-card" aria-labelledby="h-prompt">
+    <section class="hs-card c-prompt" aria-labelledby="h-prompt">
       <h2 id="h-prompt">Prompt</h2>
       <form id="prompt-form" class="prompt" autocomplete="off">
         <label for="prompt" class="sr-only">Prompt</label>
@@ -62,13 +62,13 @@
       <p class="hint share__hint">The link holds your prompt, switched-off heads, steering and picked head. It stays in the address bar's #part, which browsers don't send to the server.</p>
     </section>
 
-    <section class="hs-card" aria-labelledby="h-preds">
+    <section class="hs-card c-preds" aria-labelledby="h-preds">
       <h2 id="h-preds">Next word</h2>
       <p class="hint">The model's top 10 guesses. Pick one to add it and predict again.</p>
       <ol id="preds" class="preds"><li class="empty">Waiting for the model…</li></ol>
     </section>
 
-    <section class="hs-card" aria-labelledby="h-gen">
+    <section class="hs-card c-gen" aria-labelledby="h-gen">
       <h2 id="h-gen">Keep writing</h2>
       <p class="hint">Let the model continue the prompt, always taking its top guess. With interventions on, the untouched model writes alongside, so you can see what your changes do to whole sentences.</p>
       <div class="row">
@@ -79,7 +79,7 @@
       <p id="gen-info" class="meta mono" aria-live="polite"></p>
     </section>
 
-    <section class="hs-card" aria-labelledby="h-int">
+    <section class="hs-card c-int" aria-labelledby="h-int">
       <h2 id="h-int">Interventions</h2>
       <p class="hint">Switch heads off or push the model in a direction. The next-word list then shows each change against the untouched run.</p>
       <h3 class="sub">Heads switched off</h3>
@@ -95,6 +95,15 @@
         <label>Away from <input id="steer-minus" autocomplete="off" type="text" value="Hate" maxlength="60" spellcheck="false"></label>
         <label>Layer <select id="steer-layer"></select></label>
         <label><span>Strength <output id="steer-alpha-out" for="steer-alpha" class="mono">off</output></span><input id="steer-alpha" autocomplete="off" type="range" min="-10" max="10" step="0.5" value="0"></label>
+      </div>
+    </section>
+
+    <section class="hs-card c-roles" aria-labelledby="h-roles">
+      <h2 id="h-roles">Head roles</h2>
+      <p class="hint">Some heads do one recognisable job. These are the heads that do each job most strongly on your prompt, scored by how much attention they put where that job says to look. Pick one to inspect it.</p>
+      <div id="roles" class="roles"><p class="empty">Waiting for the model…</p></div>
+      <div class="row">
+        <button id="find-induction" class="hs-chip" type="button">Find induction heads</button>
       </div>
     </section>
 
@@ -118,15 +127,6 @@
       </div>
       <h3 class="sub">What <span id="query-label" class="mono">the last token</span> looks at</h3>
       <p id="attn-text" class="attn-text"><span class="empty">Waiting for the model…</span></p>
-    </section>
-
-    <section class="hs-card" aria-labelledby="h-roles">
-      <h2 id="h-roles">Head roles</h2>
-      <p class="hint">Some heads do one recognisable job. These are the heads that do each job most strongly on your prompt, scored by how much attention they put where that job says to look. Pick one to inspect it.</p>
-      <div id="roles" class="roles"><p class="empty">Waiting for the model…</p></div>
-      <div class="row">
-        <button id="find-induction" class="hs-chip" type="button">Find induction heads</button>
-      </div>
     </section>
 
     <section class="hs-card" aria-labelledby="h-lens">
