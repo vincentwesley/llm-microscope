@@ -61,3 +61,9 @@ Before a session ends, update `docs/next-session.md`. Both of Vin's Claude accou
 - Waiting on Vin: anything only Vin can do, or "nothing"
 
 Commit it with the session's work. Skip this only when the session changed nothing.
+
+## Done when
+
+Live at a public URL where GPT-2 small runs in the browser, shows next-word predictions, attention per head and the logit lens, and lets you switch heads off, with a README and demo GIF.
+
+Once this is met, the project is finished: don't add features or polish, only fix real bugs.
