@@ -4,7 +4,9 @@ import "./brand/logo-resize";
 import { applyTheme, nextTheme, type Theme } from "./theme";
 import { drawGrid, drawHeat, gridHit, type HeatLayout, type Pattern } from "./ui/attention";
 import { delta, pct, showToken } from "./ui/format";
-import { MAX_TOKENS, type LensReply, type Reply, type RunReply, type Steer } from "./worker/protocol";
+import { rankHeads, ROLES } from "./ui/heads";
+import { fromHash, toHash, type PageState } from "./ui/state";
+import { GEN_TOKENS, MAX_TOKENS, type GenToken, type LensReply, type Reply, type RunReply, type Steer } from "./worker/protocol";
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 
@@ -61,6 +63,9 @@ let busy = false;
 let jobId = 0;
 let pendingRun: { text?: string; ids?: number[] } | null = null;
 let pendingLens: number | null = null;
+let pendingGen = false;
+/** Id of the generation in progress, 0 when none. */
+let genJob = 0;
 
 function setStatus(chip: string, text: string, state: "loading" | "ready" | "error"): void {
   statusChip.textContent = chip;
@@ -72,6 +77,7 @@ function idle(): void {
   busy = false;
   runBtn.disabled = !ready;
   runBtn.textContent = "Run";
+  genDone();
   flush();
 }
 
@@ -93,6 +99,11 @@ worker.onmessage = (e: MessageEvent<Reply>) => {
   } else if (m.type === "lens") {
     showLens(m);
     idle();
+  } else if (m.type === "token") {
+    showGenToken(m);
+  } else if (m.type === "done") {
+    $("#gen-info").textContent = m.stopped ? "Stopped." : "Done. Greedy decoding: the model always takes its top guess, so it often repeats itself.";
+    idle();
   } else {
     if (!ready) setStatus("Error", `Could not load the model: ${m.message}`, "error");
     else $("#run-info").textContent = m.message;
@@ -105,6 +116,8 @@ worker.postMessage({ type: "load", base: `${import.meta.env.BASE_URL}model/` });
 function request(r: { text?: string; ids?: number[] }): void {
   pendingRun = r;
   pendingLens = null; // a new run supersedes any lens on the old one
+  pendingGen = false;
+  if (genJob) worker.postMessage({ type: "stop" }); // and any writing from the old prompt
   flush();
 }
 function requestLens(pos: number): void {
@@ -129,6 +142,10 @@ function steer(): Steer | null {
   };
 }
 
+function interventions() {
+  return { ablate: [...ablated].map((k) => k.split(":").map(Number) as [number, number]), steer: steer() };
+}
+
 function flush(): void {
   if (busy || !ready) return;
   if (pendingRun) {
@@ -136,9 +153,14 @@ function flush(): void {
     runBtn.disabled = true;
     runBtn.textContent = "Running…";
     $("#run-info").textContent = "";
-    const ablate = [...ablated].map((k) => k.split(":").map(Number) as [number, number]);
-    worker.postMessage({ type: "run", id: ++jobId, ...pendingRun, ablate, steer: steer() });
+    worker.postMessage({ type: "run", id: ++jobId, ...pendingRun, ...interventions() });
     pendingRun = null;
+  } else if (pendingGen && last) {
+    busy = true;
+    pendingGen = false;
+    genJob = ++jobId;
+    startGen(last);
+    worker.postMessage({ type: "generate", id: genJob, ids: last.ids, steps: GEN_TOKENS, ...interventions() });
   } else if (pendingLens !== null && last) {
     busy = true;
     worker.postMessage({ type: "lens", id: ++jobId, pos: pendingLens });
@@ -172,7 +194,71 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text = "
   return e;
 }
 
+// ---- keep writing ----
+const genBtn = $<HTMLButtonElement>("#gen");
+const genStop = $<HTMLButtonElement>("#gen-stop");
+const genOut = $("#gen-out");
+/** The prompt each stream continues, and the text written so far. */
+let gen: { prompt: string; text: [string, string] } | null = null;
+
+function startGen(r: RunReply): void {
+  const two = r.intervened;
+  gen = { prompt: r.tokens.join(""), text: ["", ""] };
+  genBtn.disabled = true;
+  genStop.hidden = false;
+  $("#gen-info").textContent = "Writing…";
+  genOut.classList.toggle("gen--two", two);
+  const cols = (two ? [0, 1] : [0]).map((stream) => {
+    const col = el("div", `gen__col${stream ? " gen__col--changed" : ""}`);
+    col.dataset.stream = String(stream);
+    if (two) col.append(el("h3", "", stream ? "With your changes" : "Original"));
+    const p = el("p", "gen__text mono");
+    p.append(el("span", "gen__prompt", gen!.prompt), el("span", "gen__new"));
+    const use = el("button", "hs-chip", "Use as prompt");
+    use.type = "button";
+    use.hidden = true;
+    use.addEventListener("click", () => {
+      if (!gen) return;
+      promptEl.value = gen.prompt + gen.text[stream];
+      request({ text: promptEl.value });
+    });
+    col.append(p, use);
+    return col;
+  });
+  genOut.replaceChildren(...cols);
+}
+
+function showGenToken(m: GenToken): void {
+  if (m.id !== genJob || !gen) return;
+  gen.text[m.stream] = m.text;
+  const col = genOut.querySelector<HTMLElement>(`[data-stream="${m.stream}"]`);
+  if (col) col.querySelector(".gen__new")!.textContent = m.text;
+}
+
+function genDone(): void {
+  if (!genJob) return;
+  genJob = 0;
+  genStop.hidden = true;
+  genBtn.disabled = !last;
+  genOut.querySelectorAll<HTMLButtonElement>(".hs-chip").forEach((b) => (b.hidden = false));
+}
+
+genBtn.addEventListener("click", () => {
+  pendingGen = true;
+  flush();
+});
+genStop.addEventListener("click", () => {
+  if (genJob) worker.postMessage({ type: "stop" });
+});
+
 function show(r: RunReply): void {
+  // Text written from an earlier prompt or earlier interventions no longer matches.
+  gen = null;
+  genOut.replaceChildren();
+  $("#gen-info").textContent = "";
+  genBtn.disabled = false;
+  $<HTMLButtonElement>("#share").disabled = false;
+  $("#share-info").textContent = "";
   const sameTokens = last?.ids.join() === r.ids.join();
   last = r;
   if (!sameTokens || sel.query >= r.ids.length) sel.query = r.ids.length - 1;
@@ -218,9 +304,45 @@ function show(r: RunReply): void {
       return li;
     }),
   );
+  renderRoles(r);
   redraw();
   requestLens(sel.query);
 }
+
+// ---- head roles ----
+const REPEAT = "The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy";
+function renderRoles(r: RunReply): void {
+  $("#roles").replaceChildren(
+    ...ROLES.map(({ role, name, about }) => {
+      const box = el("div", "role");
+      const top = rankHeads(pattern(r), r.ids, role).slice(0, 4);
+      const chips = el("div", "chips");
+      chips.setAttribute("role", "group");
+      chips.setAttribute("aria-label", `${name} heads`);
+      if (!top.length) chips.append(el("span", "hint", "Nothing to measure here: no token repeats. Try “Find induction heads”."));
+      for (const h of top) {
+        const b = el("button", "hs-chip", `L${h.layer}H${h.head}`);
+        b.type = "button";
+        b.dataset.head = `${h.layer}:${h.head}`;
+        b.append(el("span", "role__score", pct(h.score)));
+        b.title = `Mean attention on ${name.toLowerCase()} targets: ${pct(h.score)}`;
+        b.addEventListener("click", () => {
+          sel.layer = h.layer;
+          sel.head = h.head;
+          redraw();
+          $("#h-attn").scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+        });
+        chips.append(b);
+      }
+      box.append(el("h3", "", name), el("p", "hint", about), chips);
+      return box;
+    }),
+  );
+}
+$("#find-induction").addEventListener("click", () => {
+  promptEl.value = REPEAT;
+  request({ text: REPEAT });
+});
 
 const lensBody = $("#lens");
 function showLens(m: LensReply): void {
@@ -277,13 +399,16 @@ headSel.addEventListener("change", () => {
 function redraw(): void {
   renderAblated();
   if (!last) return;
+  syncHash(last);
   const p = pattern(last);
   layerSel.value = String(sel.layer);
   headSel.value = String(sel.head);
   drawGrid(grid, p, sel, ablated);
+  gridReadout.textContent = headLabel(sel.layer, sel.head);
   heatLayout = drawHeat(heat, p, sel.layer, sel.head, last.tokens, sel.query);
   heat.setAttribute("aria-label", `Attention pattern of layer ${sel.layer}, head ${sel.head}`);
 
+  document.querySelectorAll<HTMLButtonElement>("#roles [data-head]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.head === `${sel.layer}:${sel.head}`)));
   document.querySelectorAll<HTMLButtonElement>("#tokens .tok").forEach((b, i) => b.setAttribute("aria-pressed", String(i === sel.query)));
   $("#query-label").textContent = `“${showToken(last.tokens[sel.query])}”`;
   const T = p.T;
@@ -367,6 +492,29 @@ for (const id of ["#steer-alpha", "#steer-layer", "#steer-plus", "#steer-minus"]
   });
 }
 
+const gridReadout = $("#grid-readout");
+function headLabel(layer: number, head: number): string {
+  return `Layer ${layer}, head ${head}${ablated.has(`${layer}:${head}`) ? " (switched off)" : ""}`;
+}
+grid.addEventListener("pointermove", (e) => {
+  if (!last) return;
+  const r = grid.getBoundingClientRect();
+  const hit = gridHit(grid, pattern(last), e.clientX - r.left, e.clientY - r.top);
+  gridReadout.textContent = hit ? `${headLabel(hit.layer, hit.head)} · click to pick` : headLabel(sel.layer, sel.head);
+});
+grid.addEventListener("pointerleave", () => {
+  gridReadout.textContent = headLabel(sel.layer, sel.head);
+});
+const ARROWS: Record<string, [number, number]> = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0] };
+grid.addEventListener("keydown", (e) => {
+  const d = ARROWS[e.key];
+  if (!d || !last) return;
+  e.preventDefault();
+  sel.layer = Math.min(last.nLayer - 1, Math.max(0, sel.layer + d[0]));
+  sel.head = Math.min(last.nHead - 1, Math.max(0, sel.head + d[1]));
+  redraw();
+});
+
 grid.addEventListener("click", (e) => {
   if (!last) return;
   const r = grid.getBoundingClientRect();
@@ -406,3 +554,51 @@ window.addEventListener("resize", () => {
   resizeTimer = window.setTimeout(redraw, 120);
 });
 renderAblated();
+
+// ---- shareable link ----
+/** The fragment this page last wrote, so our own updates don't trigger a reload of state. */
+let ownHash = "";
+function syncHash(r: RunReply): void {
+  const s = steer();
+  const h = toHash({ prompt: r.tokens.join(""), ablate: [...ablated], steer: s, layer: sel.layer, head: sel.head });
+  if (h === location.hash) return;
+  ownHash = h;
+  history.replaceState(null, "", h);
+}
+
+function applyState(s: Partial<PageState>): void {
+  if (s.prompt !== undefined) promptEl.value = s.prompt;
+  ablated.clear();
+  s.ablate?.forEach((k) => ablated.add(k));
+  if (s.layer !== undefined && s.head !== undefined) [sel.layer, sel.head] = [s.layer, s.head];
+  if (s.steer) {
+    $<HTMLInputElement>("#steer-plus").value = s.steer.plus;
+    $<HTMLInputElement>("#steer-minus").value = s.steer.minus;
+    steerLayer.value = String(s.steer.layer);
+    alphaEl.value = String(s.steer.alpha);
+  } else alphaEl.value = "0";
+  syncAlpha();
+  layerSel.value = String(sel.layer);
+  headSel.value = String(sel.head);
+  renderAblated();
+}
+
+const linked = fromHash(location.hash);
+if (linked) applyState(linked);
+window.addEventListener("hashchange", () => {
+  if (location.hash === ownHash) return;
+  const s = fromHash(location.hash);
+  if (!s) return;
+  applyState(s);
+  request({ text: promptEl.value });
+});
+
+const shareInfo = $("#share-info");
+$("#share").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(location.href);
+    shareInfo.textContent = "Link copied.";
+  } catch {
+    shareInfo.textContent = "Couldn't copy: use the address bar.";
+  }
+});

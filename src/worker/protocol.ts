@@ -2,6 +2,8 @@
 import type { Progress } from "../model/loader";
 
 export const MAX_TOKENS = 64;
+/** Tokens written per "Keep writing" click. */
+export const GEN_TOKENS = 20;
 
 export interface Prediction {
   id: number;
@@ -28,7 +30,11 @@ export interface Interventions {
 export type Request =
   | { type: "load"; base: string }
   | ({ type: "run"; id: number; text?: string; ids?: number[] } & Interventions)
-  | { type: "lens"; id: number; pos: number };
+  | { type: "lens"; id: number; pos: number }
+  /** Greedy continuation of `ids`; also writes an untouched version when interventions are on. */
+  | ({ type: "generate"; id: number; ids: number[]; steps: number } & Interventions)
+  /** Ends the current generation after the step in progress. */
+  | { type: "stop" };
 
 export interface RunReply {
   type: "result";
@@ -63,9 +69,20 @@ export interface LensReply {
   rows: LensRow[];
 }
 
+export interface GenToken {
+  type: "token";
+  id: number;
+  /** 0 = untouched model, 1 = with interventions. */
+  stream: 0 | 1;
+  /** Everything written so far on this stream (decoded together, so multi-token characters stay whole). */
+  text: string;
+}
+
 export type Reply =
   | ({ type: "progress" } & Progress)
   | { type: "ready"; ms: number }
   | RunReply
   | LensReply
+  | GenToken
+  | { type: "done"; id: number; intervened: boolean; stopped: boolean }
   | { type: "error"; id?: number; message: string };

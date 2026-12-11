@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
-import { run, steeringVector, topK, unembed } from "../src/model/gpt2";
+import { type RunOptions, run, Session, steeringVector, topK, unembed } from "../src/model/gpt2";
 import { assemble, concatChunks, type Manifest, type Weights } from "../src/model/weights";
 
 interface Ref {
@@ -92,6 +92,37 @@ describe("hooks", () => {
     const clean = run(w, ids);
     const steered = run(w, ids, { steer: { layer: 6, vec: new Float32Array(768).fill(1), alpha: 0 } });
     expect(steered.logits[100]).toBe(clean.logits[100]);
+  });
+});
+
+describe("KV cache", () => {
+  const ids = refs[1].ids;
+  const maxDiff = (a: Float32Array, b: Float32Array) => a.reduce((m, v, i) => Math.max(m, Math.abs(v - b[i])), 0);
+
+  for (const [name, opts] of [
+    ["clean", {}],
+    ["ablated + steered", { ablate: [[], [], [], [], [], [], [], [], [], [false, false, false, false, false, false, true, false, false, true]], steer: { layer: 4, vec: new Float32Array(768).fill(0.05), alpha: 3 } }],
+  ] as [string, RunOptions][]) {
+    it(`token-by-token extension matches a full run (${name})`, () => {
+      const s = new Session(w, opts, 4); // small capacity: exercises growth
+      s.extend(ids.slice(0, 8));
+      for (let t = 8; t < ids.length; t++) {
+        const step = s.extend([ids[t]]).logits;
+        expect(maxDiff(step, run(w, ids.slice(0, t + 1), opts).logits)).toBeLessThan(1e-3);
+      }
+      expect(s.length).toBe(ids.length);
+    });
+  }
+
+  it("records attention rows against all earlier keys", () => {
+    const s = new Session(w);
+    s.extend(ids.slice(0, 5));
+    const r = s.extend(ids.slice(5, 7), true);
+    const full = run(w, ids.slice(0, 7));
+    // Row for token 6, layer 9 head 9: [nHead, Tnew=2, N=7] vs [nHead, 7, 7].
+    const ours = r.attn[9].subarray((9 * 2 + 1) * 7, (9 * 2 + 2) * 7);
+    const ref = full.attn[9].subarray((9 * 7 + 6) * 7, (9 * 7 + 7) * 7);
+    expect(maxDiff(ours, ref)).toBeLessThan(1e-5);
   });
 });
 

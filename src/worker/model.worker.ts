@@ -1,15 +1,16 @@
 // Loads GPT-2 and runs it off the main thread. Tokenizer lives here too, to keep the page bundle small.
 import { decode, encode } from "gpt-tokenizer/encoding/r50k_base";
-import { run, softmaxStats, steeringVector, topK, unembed, type RunOptions, type RunResult } from "../model/gpt2";
+import { END_OF_TEXT, run, Session, softmaxStats, steeringVector, topK, unembed, type RunOptions, type RunResult } from "../model/gpt2";
 import { loadModel } from "../model/loader";
 import { assemble, type Weights } from "../model/weights";
-import { MAX_TOKENS, type LensRow, type Reply, type Request } from "./protocol";
+import { MAX_TOKENS, type Interventions, type LensRow, type Reply, type Request } from "./protocol";
 
 let weights: Weights | null = null;
 /** Residual streams of the last (possibly intervened) run, for the logit lens. */
 let lastRun: RunResult | null = null;
 let clean: { key: string; logits: Float32Array } | null = null;
 let steerCache: { key: string; vec: Float32Array } | null = null;
+let stopRequested = false;
 
 const post = (m: Reply, transfer: Transferable[] = []) => self.postMessage(m, { transfer });
 
@@ -19,8 +20,67 @@ function prepare(text: string): number[] {
   return t ? encode(" " + t).slice(-MAX_TOKENS) : [];
 }
 
+function options(w: Weights, msg: Interventions): RunOptions {
+  const opts: RunOptions = {};
+  if (msg.ablate.length) {
+    opts.ablate = Array.from({ length: w.config.nLayer }, () => Array<boolean>(w.config.nHead).fill(false));
+    for (const [l, h] of msg.ablate) opts.ablate[l][h] = true;
+  }
+  if (msg.steer && msg.steer.alpha !== 0) {
+    const s = msg.steer;
+    const key = `${s.layer}\u0000${s.plus}\u0000${s.minus}`;
+    if (steerCache?.key !== key) {
+      const plus = prepare(s.plus);
+      const minus = prepare(s.minus);
+      if (!plus.length || !minus.length) throw new Error("Steering needs two non-empty phrases.");
+      steerCache = { key, vec: steeringVector(w, plus, minus, s.layer) };
+    }
+    opts.steer = { layer: s.layer, vec: steerCache.vec, alpha: s.alpha };
+  }
+  return opts;
+}
+
+function argmax(a: Float32Array): number {
+  let best = 0;
+  for (let i = 1; i < a.length; i++) if (a[i] > a[best]) best = i;
+  return best;
+}
+
+/** Lets a queued "stop" message run between decoding steps. */
+const yieldToEvents = () => new Promise((r) => setTimeout(r, 0));
+
+async function generate(w: Weights, id: number, ids: number[], steps: number, opts: RunOptions): Promise<void> {
+  stopRequested = false;
+  const intervened = !!(opts.ablate || opts.steer);
+  // Stream 0 is the untouched model; stream 1 only exists with interventions.
+  const streams = (intervened ? [{}, opts] : [{}]).map((o, stream) => {
+    const s = new Session(w, o, ids.length + steps);
+    return { stream: stream as 0 | 1, s, next: argmax(s.extend(ids).logits), out: [] as number[], done: false };
+  });
+  for (let step = 0; step < steps && !stopRequested; step++) {
+    for (const st of streams) {
+      if (st.done) continue;
+      if (st.next === END_OF_TEXT) {
+        st.done = true;
+        continue;
+      }
+      st.out.push(st.next);
+      post({ type: "token", id, stream: st.stream, text: decode(st.out) });
+      if (step < steps - 1) st.next = argmax(st.s.extend([st.next]).logits);
+      await yieldToEvents();
+      if (stopRequested) break;
+    }
+    if (streams.every((st) => st.done)) break;
+  }
+  post({ type: "done", id, intervened, stopped: stopRequested });
+}
+
 self.onmessage = async (e: MessageEvent<Request>) => {
   const msg = e.data;
+  if (msg.type === "stop") {
+    stopRequested = true;
+    return;
+  }
   try {
     if (msg.type === "load") {
       const t0 = performance.now();
@@ -50,28 +110,18 @@ self.onmessage = async (e: MessageEvent<Request>) => {
       return;
     }
 
+    if (msg.type === "generate") {
+      await generate(w, msg.id, msg.ids.slice(-MAX_TOKENS), msg.steps, options(w, msg));
+      return;
+    }
+
     const t0 = performance.now();
     let ids = msg.ids ?? encode(msg.text ?? "");
     if (ids.length === 0) throw new Error("Type a prompt first.");
     const truncated = ids.length > MAX_TOKENS;
     if (truncated) ids = ids.slice(-MAX_TOKENS);
 
-    const opts: RunOptions = {};
-    if (msg.ablate.length) {
-      opts.ablate = Array.from({ length: w.config.nLayer }, () => Array<boolean>(w.config.nHead).fill(false));
-      for (const [l, h] of msg.ablate) opts.ablate[l][h] = true;
-    }
-    if (msg.steer && msg.steer.alpha !== 0) {
-      const s = msg.steer;
-      const key = `${s.layer}\u0000${s.plus}\u0000${s.minus}`;
-      if (steerCache?.key !== key) {
-        const plus = prepare(s.plus);
-        const minus = prepare(s.minus);
-        if (!plus.length || !minus.length) throw new Error("Steering needs two non-empty phrases.");
-        steerCache = { key, vec: steeringVector(w, plus, minus, s.layer) };
-      }
-      opts.steer = { layer: s.layer, vec: steerCache.vec, alpha: s.alpha };
-    }
+    const opts = options(w, msg);
     const intervened = !!(opts.ablate || opts.steer);
 
     const r = run(w, ids, opts);

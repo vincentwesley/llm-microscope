@@ -22,7 +22,8 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "knip": "knip",
-    "prepare-model": "node scripts/prepare-model.mjs"
+    "prepare-model": "node scripts/prepare-model.mjs",
+    "bench": "vitest run --config perf/vitest.config.ts"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.0",

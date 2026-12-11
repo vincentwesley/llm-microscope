@@ -4,8 +4,8 @@ import AxeBuilder from "@axe-core/playwright";
 // Loads the real 129 MB model (from the local preview server) and runs it on the CPU.
 test.setTimeout(180_000);
 
-async function ready(page: Page) {
-  await page.goto("/");
+async function ready(page: Page, url = "/") {
+  await page.goto(url);
   await expect(page.locator("#status-chip")).toHaveText("Ready", { timeout: 150_000 });
   await expect(page.locator("#preds li")).toHaveCount(10, { timeout: 60_000 });
 }
@@ -30,6 +30,12 @@ test("predicts the indirect object and shows every head", async ({ page }) => {
     await expect(page.locator("#layer")).toHaveValue("11", { timeout: 1000 });
   }).toPass({ timeout: 15_000 });
   await expect(page.locator("#head")).toHaveValue("11");
+  // ...and arrow keys move the pick.
+  await grid.focus();
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.locator("#grid-readout")).toHaveText("Layer 10, head 10");
+  await expect(page.locator("#layer")).toHaveValue("10");
 
   // Picking a prediction appends it and predicts again.
   await page.locator("#preds .pred").first().click();
@@ -52,6 +58,71 @@ test("predicts the indirect object and shows every head", async ({ page }) => {
   // Presets run new prompts.
   await page.getByRole("button", { name: "Count" }).click();
   await expect(page.locator("#preds li").first()).toContainText("5", { timeout: 60_000 });
+  expect(errors).toEqual([]);
+});
+
+test("keeps writing, side by side with interventions, and stops", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await ready(page);
+  await page.getByRole("button", { name: "Write 20 tokens" }).click();
+  await expect(page.locator("#gen-info")).toHaveText(/^Done/, { timeout: 90_000 });
+  await expect(page.locator(".gen__col")).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Stop" })).toBeHidden();
+  await expect(page.locator(".gen__new")).toHaveText(/^ Mary/);
+
+  // Using it as the prompt runs the longer text.
+  await page.getByRole("button", { name: "Use as prompt" }).click();
+  await expect(page.locator("#tokens .tok")).not.toHaveCount(14, { timeout: 60_000 });
+  await expect(page.locator(".gen__col")).toHaveCount(0);
+
+  // With a head switched off, the untouched model writes alongside; Stop ends it early.
+  await page.getByRole("button", { name: "Names" }).click();
+  await expect(page.locator("#tokens .tok")).toHaveCount(14, { timeout: 60_000 });
+  await page.getByRole("button", { name: "Switch off name movers" }).click();
+  await expect(page.locator("#run-info")).toContainText("with interventions", { timeout: 60_000 });
+  await page.getByRole("button", { name: "Write 20 tokens" }).click();
+  await expect(page.locator(".gen__col h3")).toHaveText(["Original", "With your changes"]);
+  await expect(page.locator(".gen__col--changed .gen__new")).not.toBeEmpty({ timeout: 60_000 });
+  await page.getByRole("button", { name: "Stop" }).click();
+  await expect(page.locator("#gen-info")).toHaveText("Stopped.", { timeout: 30_000 });
+  await expect(page.getByRole("button", { name: "Write 20 tokens" })).toBeEnabled();
+  expect(errors).toEqual([]);
+});
+
+test("finds the known induction heads", async ({ page }) => {
+  await ready(page);
+  const induction = page.getByRole("group", { name: "Induction heads" });
+  await page.getByRole("button", { name: "Find induction heads" }).click();
+  await expect(page.locator("#tokens .tok")).toHaveCount(18, { timeout: 60_000 });
+  // Induction heads reported for GPT-2 small (Olsson et al. 2022 and follow-ups).
+  const known = ["5:1", "5:5", "6:9", "7:2", "7:10"];
+  const found = await induction.locator("[data-head]").evaluateAll((bs) => bs.map((b) => (b as HTMLElement).dataset.head!));
+  expect(found.filter((h) => known.includes(h)).length).toBeGreaterThanOrEqual(2);
+  await induction.locator("[data-head]").first().click();
+  await expect(page.locator("#layer")).toHaveValue(found[0].split(":")[0]);
+  await expect(induction.locator("[data-head]").first()).toHaveAttribute("aria-pressed", "true");
+});
+
+test("a link restores the prompt, interventions and picked head", async ({ page }) => {
+  await ready(page, "/#p=1%2C+2%2C+3%2C+4%2C&off=9.6,10.0&to=Love&from=Hate&at=6&x=4&head=5.1");
+  await expect(page.locator("#prompt")).toHaveValue("1, 2, 3, 4,");
+  await expect(page.locator("#ablated .hs-chip")).toHaveCount(2);
+  await expect(page.locator("#steer-alpha-out")).toHaveText("4");
+  await expect(page.locator("#layer")).toHaveValue("5");
+  await expect(page.locator("#run-info")).toContainText("with interventions");
+
+  // The address follows what is on screen.
+  await page.getByRole("button", { name: "Clear" }).click();
+  await expect(page.locator("#run-info")).toContainText("with interventions", { timeout: 60_000 }); // steering is still on
+  await expect(page).not.toHaveURL(/off=/);
+  await expect(page).toHaveURL(/head=5\.1/);
+  await expect(page.getByRole("button", { name: "Copy link" })).toBeEnabled();
+
+  // Malformed links fall back to defaults without errors.
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await ready(page, "/#p=%E0%A4%A&off=%&head=99.99");
   expect(errors).toEqual([]);
 });
 

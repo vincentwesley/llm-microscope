@@ -6,6 +6,15 @@
   <meta name="description" content="Look inside GPT-2 small running in your browser: next-word predictions, every attention head, the logit lens, head ablation and steering. Nothing to install.">
   <meta name="theme-color" content="#11150e">
   <title>LLM Microscope</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="LLM Microscope">
+  <meta property="og:description" content="GPT-2 small running in your browser, with every attention head, the logit lens, head ablation and steering laid open.">
+  <meta property="og:image" content="/og.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="The LLM Microscope page: next-word predictions and a grid of 144 attention heads.">
+  <meta name="twitter:card" content="summary_large_image">
   <meta name="author" content="Vin, Vin's Atelier">
   <link rel="author" href="/humans.txt">
   <script src="/logo-init.js"></script>
@@ -17,6 +26,7 @@
     <button id="theme" class="hs-btn" type="button" aria-pressed="false">Light theme</button>
     <p class="lede">Type a prompt and watch a real language model predict the next word. See every attention head, read its guess at every layer, and switch parts off to see what changes. The model runs on your device; nothing you type leaves the page.</p>
   </header>
+  <noscript><p class="hs-card noscript">LLM Microscope runs GPT-2 in your browser with JavaScript. Turn JavaScript on to use it.</p></noscript>
   <main>
     <section id="status-card" class="hs-card status" aria-labelledby="h-status">
       <h2 id="h-status" class="sr-only">Model status</h2>
@@ -27,7 +37,7 @@
       <progress id="status-bar" max="1" value="0" aria-label="Model download"></progress>
     </section>
 
-    <section class="hs-card" aria-labelledby="h-prompt">
+    <section class="hs-card c-prompt" aria-labelledby="h-prompt">
       <h2 id="h-prompt">Prompt</h2>
       <form id="prompt-form" class="prompt" autocomplete="off">
         <label for="prompt" class="sr-only">Prompt</label>
@@ -45,15 +55,31 @@
       <p class="hint">Tokens (click one to see what it attends to):</p>
       <div id="tokens" class="tokens" role="group" aria-label="Prompt tokens"></div>
       <p id="run-info" class="meta mono" aria-live="polite"></p>
+      <div class="row share">
+        <button id="share" class="hs-chip" type="button" disabled>Copy link</button>
+        <span id="share-info" class="meta" aria-live="polite"></span>
+      </div>
+      <p class="hint share__hint">The link holds your prompt, switched-off heads, steering and picked head. It stays in the address bar's #part, which browsers don't send to the server.</p>
     </section>
 
-    <section class="hs-card" aria-labelledby="h-preds">
+    <section class="hs-card c-preds" aria-labelledby="h-preds">
       <h2 id="h-preds">Next word</h2>
       <p class="hint">The model's top 10 guesses. Pick one to add it and predict again.</p>
-      <ol id="preds" class="preds"></ol>
+      <ol id="preds" class="preds"><li class="empty">Waiting for the model…</li></ol>
     </section>
 
-    <section class="hs-card" aria-labelledby="h-int">
+    <section class="hs-card c-gen" aria-labelledby="h-gen">
+      <h2 id="h-gen">Keep writing</h2>
+      <p class="hint">Let the model continue the prompt, always taking its top guess. With interventions on, the untouched model writes alongside, so you can see what your changes do to whole sentences.</p>
+      <div class="row">
+        <button id="gen" class="hs-btn" type="button" disabled>Write 20 tokens</button>
+        <button id="gen-stop" class="hs-chip" type="button" hidden>Stop</button>
+      </div>
+      <div id="gen-out" class="gen"></div>
+      <p id="gen-info" class="meta mono" aria-live="polite"></p>
+    </section>
+
+    <section class="hs-card c-int" aria-labelledby="h-int">
       <h2 id="h-int">Interventions</h2>
       <p class="hint">Switch heads off or push the model in a direction. The next-word list then shows each change against the untouched run.</p>
       <h3 class="sub">Heads switched off</h3>
@@ -72,12 +98,22 @@
       </div>
     </section>
 
+    <section class="hs-card c-roles" aria-labelledby="h-roles">
+      <h2 id="h-roles">Head roles</h2>
+      <p class="hint">Some heads do one recognisable job. These are the heads that do each job most strongly on your prompt, scored by how much attention they put where that job says to look. Pick one to inspect it.</p>
+      <div id="roles" class="roles"><p class="empty">Waiting for the model…</p></div>
+      <div class="row">
+        <button id="find-induction" class="hs-chip" type="button">Find induction heads</button>
+      </div>
+    </section>
+
     <section class="hs-card" aria-labelledby="h-attn">
       <h2 id="h-attn">Attention heads</h2>
       <p class="hint">12 layers × 12 heads. Each square shows which earlier tokens (columns) a head looks at from each token (rows). Pick a head to zoom in.</p>
       <div class="attn">
         <div class="attn__grid">
-          <canvas id="grid" width="360" height="360" role="img" aria-label="Attention patterns of all 144 heads"></canvas>
+          <canvas id="grid" width="360" height="360" role="img" tabindex="0" aria-label="Attention patterns of all 144 heads. Arrow keys pick a head." aria-describedby="grid-readout"></canvas>
+          <p id="grid-readout" class="meta mono" aria-live="polite">Layer 9, head 9</p>
         </div>
         <div class="attn__detail">
           <div class="pickers">
@@ -90,7 +126,7 @@
         </div>
       </div>
       <h3 class="sub">What <span id="query-label" class="mono">the last token</span> looks at</h3>
-      <p id="attn-text" class="attn-text"></p>
+      <p id="attn-text" class="attn-text"><span class="empty">Waiting for the model…</span></p>
     </section>
 
     <section class="hs-card" aria-labelledby="h-lens">
@@ -99,7 +135,7 @@
       <div class="lens-wrap">
         <table class="lens">
           <thead><tr><th scope="col">Depth</th><th scope="col">Top guess</th><th scope="col" class="lens__more">Runners-up</th><th scope="col">P(<span id="lens-final" class="mono">final</span>)</th></tr></thead>
-          <tbody id="lens"></tbody>
+          <tbody id="lens"><tr><td colspan="4" class="empty">Waiting for the model…</td></tr></tbody>
         </table>
       </div>
     </section>
