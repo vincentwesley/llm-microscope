@@ -14,6 +14,9 @@ Nothing to install and no server: the model runs in a Web Worker on your own dev
 
 5. **Interventions**: switch the selected head off (or use "Switch off name movers"), or steer the model by adding the difference between two phrases at one layer. The next-word list then shows each change in percentage points against the untouched run.
 6. **Logit lens**: the model's best guess after every layer for the selected token, and how likely the final answer already is at that depth.
+7. **Keep writing**: the model continues your prompt for 20 tokens, always taking its top guess. With interventions on, the untouched model writes alongside, so you can compare whole sentences. **Use as prompt** carries the text on.
+8. **Head roles**: the heads that most strongly act as induction, duplicate-token, previous-token and first-token heads on your prompt. Click one to inspect it. "Find induction heads" runs a repeated sentence; GPT-2 small's known induction heads (L5H5, L5H1, L7H10, L7H2) come out on top.
+9. **Copy link**: the address keeps your prompt, switched-off heads, steering and picked head, so a link reopens the same view.
 
 Try the default "Names" prompt with layer 9, head 9. It is one of the "name mover" heads found in GPT-2 small's indirect-object circuit (Wang et al. 2022), and from " to" it looks straight back at " Mary". Switch off the three name movers (L9H6, L9H9, L10H0) and " Mary" drops from 45% to 25%, and " them" takes over.
 
@@ -24,6 +27,10 @@ Try the default "Names" prompt with layer 9, head 9. It is one of the "name move
 | Ablation deltas | Phone, light theme |
 |---|---|
 | ![Predictions with changes against the clean run](docs/screenshots/ablation-dark.jpg) | ![Mobile layout](docs/screenshots/mobile-light.jpg) |
+
+| Keep writing (name movers switched off) | Head roles |
+|---|---|
+| ![Original and changed continuations side by side](docs/screenshots/keep-writing-dark.jpg) | ![Top heads for four attention roles](docs/screenshots/head-roles-dark.jpg) |
 
 ## How it works
 - **Model**: OpenAI's GPT-2 small (124M parameters, 2019). The weights are converted to 8-bit (one scale per 64 weights) by `scripts/prepare-model.mjs` and split into files of 20 MiB or less, served from this site, checked with SHA-256 and cached with the Cache API.
@@ -43,7 +50,7 @@ First e2e run needs `npx playwright install chromium`, or set `PW_CHROMIUM_PATH`
 Cloudflare Pages via its Git integration: build `npm run build`, output `dist`, `NODE_VERSION=24`. `public/_headers` sets a strict CSP and long-term caching for the hashed model chunks.
 
 ## Secrets and network
-No secrets, accounts or keys. At runtime the app fetches only from its own origin: the page, its scripts and fonts, and `/model/manifest.json` plus `/model/chunks/*.bin`. No analytics, no third-party hosts. It stores the model in the Cache API and the theme choice in `localStorage`.
+No secrets, accounts or keys. At runtime the app fetches only from its own origin: the page, its scripts and fonts, and `/model/manifest.json` plus `/model/chunks/*.bin`. No analytics, no third-party hosts. It stores the model in the Cache API and the theme choice in `localStorage`. Shared state lives in the URL fragment (`#p=…`), which browsers never send to the server.
 
 ## Credits
 Designed and built by Vin, Vin's Atelier (https://vwesley.dev). Logo by @portus_workstation / @wason25_pz (Instagram); the logo is all rights reserved (see `NOTICE.md`), not covered by the MIT licence.

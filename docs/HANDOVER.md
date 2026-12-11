@@ -5,6 +5,7 @@
 2. Then tell a session to open and merge the PR (it merges via `gh api -X PUT repos/vincentwesley/llm-microscope/pulls/<n>/merge -f merge_method=squash`). If Actions are still on, put `[skip ci]` in the PR's head commit and the squash-merge message so neither event starts CI.
 3. **Cloudflare Pages**: Workers & Pages › Create › Pages › Connect to Git › `vincentwesley/llm-microscope`, production branch `main`, build command `npm run build`, output directory `dist`, environment variable `NODE_VERSION=24`. No secrets needed.
 4. Optional: a custom domain in the Pages project.
+5. Optional: once the site URL is known, make `og:image` in `index.html` absolute (e.g. `https://<your-site>/og.jpg`); some link previews ignore relative images.
 
 ## Template notes
 - `.github/workflows/ci.yml` calls the reusable workflow in `vincentwesley/house` (private), which a public repo can't use. It is left unused (starters PR #6 is meant to fix this). Don't re-enable Actions without fixing it.
