@@ -24,7 +24,7 @@ main { display: grid; gap: 1.5rem; }
 .status__text { margin: 0; }
 .status[data-state="ready"] .hs-chip { color: var(--accent); }
 .status[data-state="error"] .hs-chip { color: var(--fx-2); }
-.status[data-state="ready"] progress { display: none; }
+.status[data-state="ready"] progress, .status[data-state="ask"] progress { display: none; }
 progress { display: block; width: 100%; height: 10px; margin-top: 0.75rem; appearance: none; border: 0; background: var(--bg); box-shadow: var(--pix); }
 progress::-webkit-progress-bar { background: var(--bg); }
 progress::-webkit-progress-value { background: var(--accent); }
@@ -174,4 +174,68 @@ progress::-moz-progress-bar { background: var(--accent); }
   main > .c-preds { grid-column: 2; grid-row: span 2; }
   main > .c-roles { grid-column: 2; }
   .c-roles .roles { grid-template-columns: 1fr 1fr; }
+}
+
+/* ---- Guidance and wayfinding (2026-12 UX pass) ---- */
+.skip {
+  position: absolute; left: 1rem; top: -4rem; z-index: var(--z-toast); padding: 0.5rem 0.9rem;
+  color: var(--accent-fg); background: var(--accent); font-weight: 600; text-decoration: none;
+}
+.skip:focus { top: 0.75rem; }
+
+/* How it works */
+.intro { flex-basis: 100%; max-width: 46rem; padding: 0.75rem 1rem; background: var(--bg-elev); box-shadow: var(--pix); }
+.intro summary, .plain summary { cursor: pointer; font-weight: 600; min-height: 32px; display: flex; align-items: center; gap: 0.5rem; }
+.intro summary { font-family: var(--font-head); }
+.intro__steps { margin: 0.75rem 0 0; padding-left: 1.4rem; display: grid; gap: 0.5rem; }
+.intro__steps li::marker { font-family: var(--font-label); color: var(--accent); }
+.intro__more { margin: 0.5rem 0 0; color: var(--fg-muted); font-size: 0.9rem; }
+
+/* Section links: stay in reach on long pages, scroll sideways on phones. */
+.jump {
+  position: sticky; top: 0; z-index: var(--z-nav); max-width: 64rem; margin: 0 auto; padding: 0.5rem 1rem;
+  background: color-mix(in srgb, var(--bg) 92%, transparent); border-bottom: 1px solid var(--border-soft);
+}
+.jump ul { display: flex; gap: 0.25rem 1.1rem; margin: 0; padding: 0; list-style: none; overflow-x: auto; scrollbar-width: thin; }
+.jump a {
+  display: inline-flex; align-items: center; min-height: 36px; white-space: nowrap;
+  color: var(--fg-muted); font-size: 0.9rem; text-decoration: none; border-bottom: 2px solid transparent;
+}
+.jump a:hover, .jump a:focus-visible { color: var(--fg); border-bottom-color: var(--accent); }
+main > section { scroll-margin-top: 4rem; }
+@supports (backdrop-filter: blur(4px)) { .jump { backdrop-filter: blur(6px); } }
+
+.card-eyebrow { margin-bottom: 0.35rem; font-size: 0.75rem; }
+
+/* One plain sentence on what the panel shows right now. */
+.summary { margin: 0 0 0.5rem; font-size: var(--step-1); line-height: 1.4; max-width: 46rem; }
+.summary:empty { display: none; }
+.plain { margin: 0.25rem 0 0.75rem; font-size: 0.9rem; }
+.plain summary { color: var(--accent); font-weight: 500; font-size: 0.85rem; width: fit-content; }
+.plain p { margin: 0.4rem 0 0; max-width: 46rem; padding-left: 0.75rem; border-left: 2px solid var(--border-soft); color: var(--fg-muted); }
+
+/* Loading, waiting and running */
+.status__text { flex: 1 1 16rem; }
+.status__text:focus { outline: none; }
+.status[data-state="error"] { box-shadow: var(--pix), inset 3px 0 0 var(--fx-2); }
+[aria-busy="true"] .preds, [aria-busy="true"] .attn, [aria-busy="true"] .lens, [aria-busy="true"] .roles, [aria-busy="true"] .summary { opacity: 0.55; }
+@media (prefers-reduced-motion: no-preference) {
+  .preds, .attn, .lens, .roles, .summary { transition: opacity var(--dur-open) var(--ease-out); }
+  body[data-model="loading"] [data-waiting] { animation: waiting 1.6s ease-in-out infinite; }
+}
+@keyframes waiting { 50% { opacity: 0.45; } }
+
+/* Bigger targets for fingers: tokens and presets */
+.tok { min-height: 36px; padding: 0.2rem 0.5rem; }
+.presets .hs-chip { min-height: 40px; }
+#heat:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+
+@media (max-width: 560px) {
+  .top { padding-top: 1rem; }
+  .intro { padding: 0.6rem 0.75rem; }
+  main { gap: 1rem; }
+  .summary { font-size: 1.05rem; }
+}
+@media (min-width: 1100px) {
+  .jump { max-width: 76rem; }
 }

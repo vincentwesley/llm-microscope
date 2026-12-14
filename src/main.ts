@@ -4,29 +4,23 @@ import "./brand/logo-resize";
 import { applyTheme, nextTheme, type Theme } from "./theme";
 import { drawGrid, drawHeat, gridHit, type HeatLayout, type Pattern } from "./ui/attention";
 import { delta, pct, showToken } from "./ui/format";
+import { consentKey, mb, needsConsent, noticeText, planDownload } from "./ui/download";
+import { guessLabel, headSummary, lensSummary, predictionSummary, progressText } from "./ui/explain";
+import { readConsent, readIntroOpen, readTheme, writeConsent, writeIntroOpen, writeTheme } from "./ui/prefs";
 import { rankHeads, ROLES } from "./ui/heads";
 import { fromHash, toHash, type PageState } from "./ui/state";
+import { MODEL_CACHE } from "./model/loader";
+import type { Manifest } from "./model/weights";
 import { GEN_TOKENS, MAX_TOKENS, type GenToken, type LensReply, type Reply, type RunReply, type Steer } from "./worker/protocol";
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 
-const KEY = "theme";
-const store = {
-  get: (): Theme => {
-    try {
-      return localStorage.getItem(KEY) === "light" ? "light" : "dark";
-    } catch {
-      return "dark";
-    }
-  },
-  set: (t: Theme) => {
-    try {
-      localStorage.setItem(KEY, t);
-    } catch {
-      /* storage blocked: theme just won't persist */
-    }
-  },
-};
+const store = { get: () => readTheme(), set: (t: Theme) => writeTheme(t) };
+
+// "How it works" stays folded once the user folds it.
+const intro = $<HTMLDetailsElement>("#intro");
+intro.open = readIntroOpen();
+intro.addEventListener("toggle", () => writeIntroOpen(intro.open));
 
 const themeBtn = $<HTMLButtonElement>("#theme");
 function syncTheme(t: Theme): void {
@@ -67,14 +61,40 @@ let pendingGen = false;
 /** Id of the generation in progress, 0 when none. */
 let genJob = 0;
 
-function setStatus(chip: string, text: string, state: "loading" | "ready" | "error"): void {
+type ModelState = "ask" | "loading" | "ready" | "error";
+const WAITING: Record<ModelState, string> = {
+  ask: "Download the model above to start.",
+  loading: "Loading the model…",
+  ready: "Running…",
+  error: "The model didn't load. See the message at the top.",
+};
+const retryBtn = $<HTMLButtonElement>("#retry");
+/** What "Try again" does after an error; null hides the button. */
+let retry: (() => void) | null = null;
+
+function setStatus(chip: string, text: string, state: ModelState): void {
   statusChip.textContent = chip;
   statusText.textContent = text;
   $("#status-card").dataset.state = state;
+  document.body.dataset.model = state;
+  // Placeholders say what the page is waiting for (they are replaced by the first run).
+  document.querySelectorAll<HTMLElement>("[data-waiting]").forEach((e) => (e.textContent = WAITING[state]));
+  retryBtn.hidden = state !== "error" || !retry;
+}
+
+/** Result panels dim and report busy while a run is on its way. */
+const RESULTS = ["#s-preds", "#s-attn", "#s-lens", "#s-roles"];
+function setRunning(on: boolean): void {
+  for (const id of RESULTS) {
+    const e = $(id);
+    if (on) e.setAttribute("aria-busy", "true");
+    else e.removeAttribute("aria-busy");
+  }
 }
 
 function idle(): void {
   busy = false;
+  setRunning(false);
   runBtn.disabled = !ready;
   runBtn.textContent = "Run";
   genDone();
@@ -84,12 +104,12 @@ function idle(): void {
 worker.onmessage = (e: MessageEvent<Reply>) => {
   const m = e.data;
   if (m.type === "progress") {
-    statusBar.value = m.loaded / m.total;
-    const mb = (n: number) => (n / 2 ** 20).toFixed(0);
-    setStatus("Loading", `${m.cached ? "Reading cached model" : "Downloading GPT-2 small"}: ${mb(m.loaded)} / ${mb(m.total)} MB`, "loading");
+    statusBar.value = m.total > 0 ? m.loaded / m.total : 0;
+    setStatus("Loading", progressText(m.loaded, m.total, m.cached), "loading");
   } else if (m.type === "ready") {
     ready = true;
     statusBar.value = 1;
+    retry = null;
     setStatus("Ready", `GPT-2 small loaded in ${(m.ms / 1000).toFixed(1)} s. Runs on your CPU.`, "ready");
     runBtn.disabled = false;
     request({ text: promptEl.value });
@@ -105,13 +125,76 @@ worker.onmessage = (e: MessageEvent<Reply>) => {
     $("#gen-info").textContent = m.stopped ? "Stopped." : "Done. Greedy decoding: the model always takes its top guess, so it often repeats itself.";
     idle();
   } else {
-    if (!ready) setStatus("Error", `Could not load the model: ${m.message}`, "error");
+    if (!ready) {
+      retry = () => void prepareLoad();
+      setStatus("Error", `Could not load the model: ${m.message}`, "error");
+    }
     else $("#run-info").textContent = m.message;
     idle();
   }
 };
-worker.onerror = () => setStatus("Error", "The model worker failed to start. Try a recent Chrome, Edge, Firefox or Safari.", "error");
-worker.postMessage({ type: "load", base: `${import.meta.env.BASE_URL}model/` });
+worker.onerror = () => {
+  retry = null; // a worker that can't start won't start on a second try either
+  setStatus("Error", "The model worker failed to start. Try a recent Chrome, Edge, Firefox or Safari.", "error");
+};
+
+// ---- first download: say how big it is and wait for a click; skip that once it's all cached ----
+const MODEL_BASE = `${import.meta.env.BASE_URL}model/`;
+const downloadBtn = $<HTMLButtonElement>("#download");
+let consent = "";
+
+function startLoad(): void {
+  downloadBtn.hidden = true;
+  setStatus("Loading", "Loading GPT-2 small…", "loading");
+  worker.postMessage({ type: "load", base: MODEL_BASE });
+}
+
+/** Which chunks the Cache API already holds; null when this browser can't cache them. */
+async function cachedChunks(files: string[]): Promise<Set<string> | null> {
+  try {
+    if (!("caches" in self)) return null;
+    const cache = await caches.open(MODEL_CACHE);
+    const hits = await Promise.all(files.map((f) => cache.match(new URL(MODEL_BASE + f, location.href).href)));
+    return new Set(files.filter((_, i) => hits[i]));
+  } catch {
+    return null; // private mode or blocked storage
+  }
+}
+
+async function prepareLoad(): Promise<void> {
+  let manifest: Manifest;
+  try {
+    const res = await fetch(`${MODEL_BASE}manifest.json`, { cache: "no-cache" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    manifest = (await res.json()) as Manifest;
+  } catch (err) {
+    retry = () => void prepareLoad();
+    setStatus("Error", `Could not load the model: manifest: ${err instanceof Error ? err.message : String(err)}`, "error");
+    return;
+  }
+  const cached = await cachedChunks(manifest.chunks.map((c) => c.file));
+  const plan = planDownload(manifest.chunks, (f) => cached?.has(f) ?? false);
+  consent = consentKey(manifest.chunks);
+  const remembered = readConsent() === consent;
+  if (!needsConsent(plan, cached !== null, remembered)) return startLoad();
+  setStatus("Download needed", noticeText(plan, cached !== null), "ask");
+  downloadBtn.textContent = `Download ${mb(plan.missing)} MB`;
+  downloadBtn.hidden = false;
+}
+
+downloadBtn.addEventListener("click", () => {
+  writeConsent(consent); // blocked storage: we just ask again next time
+  startLoad();
+  statusText.focus(); // the button is gone; keep keyboard and screen-reader users on the progress
+});
+retryBtn.addEventListener("click", () => {
+  const again = retry;
+  retry = null;
+  retryBtn.hidden = true;
+  setStatus("Loading", "Trying again…", "loading");
+  again?.();
+});
+void prepareLoad();
 
 function request(r: { text?: string; ids?: number[] }): void {
   pendingRun = r;
@@ -153,6 +236,7 @@ function flush(): void {
     runBtn.disabled = true;
     runBtn.textContent = "Running…";
     $("#run-info").textContent = "";
+    setRunning(true);
     worker.postMessage({ type: "run", id: ++jobId, ...pendingRun, ...interventions() });
     pendingRun = null;
   } else if (pendingGen && last) {
@@ -288,6 +372,7 @@ function show(r: RunReply): void {
       b.type = "button";
       b.style.setProperty("--p", String(p.prob));
       b.title = `Add "${p.token}" to the prompt`;
+      b.setAttribute("aria-label", guessLabel(p, r.intervened));
       const val = el("span", "pred__p mono", pct(p.prob));
       if (r.intervened) {
         const d = delta(p.prob, p.clean);
@@ -304,6 +389,7 @@ function show(r: RunReply): void {
       return li;
     }),
   );
+  $("#pred-summary").textContent = predictionSummary(r.top, r.intervened);
   renderRoles(r);
   redraw();
   requestLens(sel.query);
@@ -349,6 +435,7 @@ function showLens(m: LensReply): void {
   if (!last || m.pos !== sel.query) return; // stale
   $("#lens-pos").textContent = `“${showToken(last.tokens[m.pos])}” (token ${m.pos})`;
   $("#lens-final").textContent = showToken(m.finalToken);
+  $("#lens-summary").textContent = lensSummary(m.rows.map((row) => row.top[0].token), m.finalToken);
   lensBody.replaceChildren(
     ...m.rows.map((row, i) => {
       const tr = document.createElement("tr");
@@ -413,6 +500,7 @@ function redraw(): void {
   $("#query-label").textContent = `“${showToken(last.tokens[sel.query])}”`;
   const T = p.T;
   const row = p.attn[sel.layer].subarray((sel.head * T + sel.query) * T, (sel.head * T + sel.query + 1) * T);
+  $("#attn-summary").textContent = headSummary(row, last.tokens, sel.query, sel.layer, sel.head);
   $("#attn-text").replaceChildren(
     ...last.tokens.map((t, j) => {
       const s = el("span", "w mono", t);
@@ -536,6 +624,17 @@ heat.addEventListener("pointermove", (e) => {
   if (i < 0 || j < 0 || i >= T || j >= T) return;
   const v = last.attn[sel.layer][(sel.head * T + i) * T + j];
   readout.textContent = `${showToken(last.tokens[i])} → ${showToken(last.tokens[j])}: ${j > i ? "masked" : pct(v)}`;
+});
+// Up and down pick the row (the token the head looks from), like clicking a row.
+heat.addEventListener("keydown", (e) => {
+  if (!last || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+  e.preventDefault();
+  const i = Math.min(last.ids.length - 1, Math.max(0, sel.query + (e.key === "ArrowUp" ? -1 : 1)));
+  if (i === sel.query) return;
+  sel.query = i;
+  redraw();
+  readout.textContent = `Looking from ${showToken(last.tokens[i])} (token ${i})`;
+  requestLens(i);
 });
 heat.addEventListener("click", (e) => {
   if (!last || !heatLayout) return;
