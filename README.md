@@ -7,7 +7,7 @@ Look inside a real language model running in your browser. Type a prompt and wat
 Nothing to install and no server: the model runs in a Web Worker on your own device, and what you type never leaves the page.
 
 ## Use it
-1. Open the site. The first visit downloads the model (129 MB) once; after that it loads from your browser's cache in a second or two.
+1. Open the site. The first visit asks before downloading the model (129 MB, shown on the button); after that it loads from your browser's cache in a second or two, without asking.
 2. Type a prompt or pick an example (Names, Repeat, Count, Facts), then press **Run** (or Ctrl/⌘+Enter).
 3. **Next word** lists the model's top 10 guesses with probabilities. Click one to append it and predict again.
 4. **Attention heads**: each small square is one head (rows = layers 0–11, columns = heads 0–11). Inside a square, row *i* shows which earlier tokens token *i* attends to. Click a square, or use the Layer/Head pickers, to zoom in. Click a token to see what it looks at.

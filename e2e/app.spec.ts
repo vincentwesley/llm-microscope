@@ -6,6 +6,9 @@ test.setTimeout(180_000);
 
 async function ready(page: Page, url = "/") {
   await page.goto(url);
+  // Each test starts with an empty cache, so the page asks before the download.
+  await expect(page.locator("#status-text")).toContainText("129 MB download");
+  await page.locator("#download").click();
   await expect(page.locator("#status-chip")).toHaveText("Ready", { timeout: 150_000 });
   await expect(page.locator("#preds li")).toHaveCount(10, { timeout: 60_000 });
 }
@@ -124,6 +127,18 @@ test("a link restores the prompt, interventions and picked head", async ({ page 
   page.on("pageerror", (e) => errors.push(e.message));
   await ready(page, "/#p=%E0%A4%A&off=%&head=99.99");
   expect(errors).toEqual([]);
+});
+
+test("asks before downloading the model", async ({ page }) => {
+  const chunks: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().includes("/model/chunks/")) chunks.push(r.url());
+  });
+  await page.goto("/");
+  await expect(page.locator("#status-chip")).toHaveText("Download needed");
+  await expect(page.locator("#download")).toHaveText("Download 129 MB");
+  await page.waitForTimeout(1000);
+  expect(chunks).toEqual([]);
 });
 
 test("theme toggle and credits", async ({ page }) => {
