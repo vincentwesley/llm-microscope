@@ -18,6 +18,10 @@ Nothing to install and no server: the model runs in a Web Worker on your own dev
 8. **Head roles**: the heads that most strongly act as induction, duplicate-token, previous-token and first-token heads on your prompt. Click one to inspect it. "Find induction heads" runs a repeated sentence; GPT-2 small's known induction heads (L5H5, L5H1, L7H10, L7H2) come out on top.
 9. **Copy link**: the address keeps your prompt, switched-off heads, steering and picked head, so a link reopens the same view.
 
+New to language models? Open **How it works** at the top for the three steps in plain words. Next word, Attention heads and Logit lens each start with one sentence on what they show for your prompt right now (for example "From “·to”, L9H9 looks mostly at “·Mary”"), and each panel has an **In plain words** note. The section links stay at the top of the screen as you scroll.
+
+Keyboard: Ctrl/⌘+Enter runs the prompt; in the head grid the arrow keys pick a head; in the zoomed head ↑ and ↓ pick the token it looks from.
+
 Try the default "Names" prompt with layer 9, head 9. It is one of the "name mover" heads found in GPT-2 small's indirect-object circuit (Wang et al. 2022), and from " to" it looks straight back at " Mary". Switch off the three name movers (L9H6, L9H9, L10H0) and " Mary" drops from 45% to 25%, and " them" takes over.
 
 | Attention heads | Logit lens (name movers switched off) |
@@ -50,7 +54,7 @@ First e2e run needs `npx playwright install chromium`, or set `PW_CHROMIUM_PATH`
 Cloudflare Pages via its Git integration: build `npm run build`, output `dist`, `NODE_VERSION=24`. `public/_headers` sets a strict CSP and long-term caching for the hashed model chunks.
 
 ## Secrets and network
-No secrets, accounts or keys. At runtime the app fetches only from its own origin: the page, its scripts and fonts, and `/model/manifest.json` plus `/model/chunks/*.bin`. No analytics, no third-party hosts. It stores the model in the Cache API and the theme choice in `localStorage`. Shared state lives in the URL fragment (`#p=…`), which browsers never send to the server.
+No secrets, accounts or keys. At runtime the app fetches only from its own origin: the page, its scripts and fonts, and `/model/manifest.json` plus `/model/chunks/*.bin`. No analytics, no third-party hosts. It stores the model in the Cache API and, in `localStorage`, the theme (`theme`), whether you folded away "How it works" (`llmm.intro`) and, in browsers without the Cache API, your yes to the download (`model-download-ok`). Shared state lives in the URL fragment (`#p=…`), which browsers never send to the server.
 
 ## Credits
 Designed and built by Vin, Vin's Atelier (https://vwesley.dev). Logo by @portus_workstation / @wason25_pz (Instagram); the logo is all rights reserved (see `NOTICE.md`), not covered by the MIT licence.

@@ -3,9 +3,9 @@
 ## Status
 - Status: In review
 - Updated: 2026-12-14
-- This session: download notice before the first model download (size read from the manifest and the Cache API, Download button, no prompt once every chunk is cached). typecheck, lint, 32 unit tests (7 new) and build pass; e2e updated but not run (no browser in the cloud).
-- Next step: Vin connects Cloudflare Pages, then a session records the demo GIF from the live site.
-- Waiting on Vin: review and merge the download-notice draft PR; Cloudflare Pages (HANDOVER.md); merge or close Dependabot PR #10; decide whether `dependabot.yml` and CI stay (CLAUDE.md says zero Actions).
+- This session: UX pass for non-experts, draft PR on `claude/project-thread-clp19n` stacked on the download-notice PR #12: "How it works" intro (fold remembered, key `llmm.intro`), sticky section links, a plain sentence on top of Next word / Attention / Logit lens (`src/ui/explain.ts`), "In plain words" notes, panels that say what they wait for, Try again after a failed load, dimmed panels while running, guess buttons labelled with their change, keyboard rows on the zoomed head, bigger tap targets. localStorage moved behind `src/ui/prefs.ts` with the same key names. typecheck, lint, 41 unit tests (9 new), build pass; e2e (2 new tests) and screenshots not run (no browser in the cloud).
+- Next step: run e2e and look at it in dark, light and 375 px; retake the README screenshots (the panels gained a summary line).
+- Waiting on Vin: review and merge #12, then the UX draft PR; Cloudflare Pages (HANDOVER.md); merge or close Dependabot PR #10; decide whether `dependabot.yml` and CI stay (CLAUDE.md says zero Actions).
 
 ## Before anything
 1. Read `CLAUDE.md`, this file, `docs/PLAN.md`, `docs/DECISIONS.md`. Check `docs/HANDOVER.md` for the owner's open steps.
@@ -18,6 +18,7 @@
 
 ## Current state
 - M1–M3 done (predictions, 144-head grid, logit lens, ablation, steering), matching the numpy fp32 reference.
+- 2026-12-14 UX pass: `src/ui/explain.ts` (plain sentences, guess labels, progress text) and `src/ui/prefs.ts` (every localStorage key; names must never change). Tests in `tests/explain.test.ts`, `tests/prefs.test.ts`.
 - 2026-12: faster matmul + KV cache (`Session`), Keep writing (greedy, side by side with interventions), Head roles (induction/duplicate/previous/first), shareable links in the URL fragment, favicon/OG/noscript/empty states, keyboard head grid, two-column layout at ≥1100 px.
 
 ## Known gaps

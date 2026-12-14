@@ -139,6 +139,39 @@ test("asks before downloading the model", async ({ page }) => {
   await expect(page.locator("#download")).toHaveText("Download 129 MB");
   await page.waitForTimeout(1000);
   expect(chunks).toEqual([]);
+  // The empty panels say what they are waiting for.
+  await expect(page.locator("#preds .empty")).toHaveText("Download the model above to start.");
+});
+
+test("explains each panel in plain words", async ({ page }) => {
+  await ready(page);
+  await expect(page.locator("#pred-summary")).toContainText("top guess is “·Mary”");
+  await expect(page.locator("#attn-summary")).toContainText("From “·to”, L9H9 looks mostly at “·Mary”");
+  await expect(page.locator("#lens-summary")).toContainText("“·Mary”", { timeout: 60_000 });
+  await expect(page.locator("#preds .pred").first()).toHaveAttribute("aria-label", /^Add “·Mary”, \d+%$/);
+
+  // The zoomed head takes the keyboard too: up picks the token before.
+  await page.locator("#heat").focus();
+  await page.keyboard.press("ArrowUp");
+  await expect(page.locator("#tokens .tok").nth(12)).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#attn-summary")).toContainText("From “·drink”");
+
+  // With heads switched off, the summary says what the untouched model would have picked.
+  await page.getByRole("button", { name: "Switch off name movers" }).click();
+  await expect(page.locator("#pred-summary")).toContainText("Without your changes it would have picked “·Mary”", { timeout: 60_000 });
+});
+
+test("remembers a folded intro and keeps the saved theme", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Light theme" }).click();
+  const intro = page.locator("#intro");
+  await expect(intro).toHaveAttribute("open", "");
+  await intro.locator("summary").click();
+  await expect(intro).not.toHaveAttribute("open", "");
+  await page.reload();
+  await expect(page.locator("#intro")).not.toHaveAttribute("open", "");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  expect(await page.evaluate(() => [localStorage.getItem("theme"), localStorage.getItem("llmm.intro")])).toEqual(["light", "closed"]);
 });
 
 test("theme toggle and credits", async ({ page }) => {

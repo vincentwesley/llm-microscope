@@ -20,25 +20,48 @@
   <script src="/logo-init.js"></script>
 </head>
 <body>
+  <a class="skip" href="#s-prompt">Skip to the prompt</a>
   <header class="top">
     <p class="hs-eyebrow">GPT-2 small · in your browser</p>
     <h1>LLM Microscope</h1>
     <button id="theme" class="hs-btn" type="button" aria-pressed="false">Light theme</button>
     <p class="lede">Type a prompt and watch a real language model predict the next word. See every attention head, read its guess at every layer, and switch parts off to see what changes. The model runs on your device; nothing you type leaves the page.</p>
+    <details id="intro" class="intro" open>
+      <summary>How it works, in three steps</summary>
+      <ol class="intro__steps">
+        <li><strong>Your text is cut into tokens.</strong> A token is a word or a piece of one. GPT-2 knows 50,257 of them.</li>
+        <li><strong>Twelve layers pass information between the tokens.</strong> In each layer, 12 attention heads decide which earlier tokens each token should look at.</li>
+        <li><strong>The model scores every token as the next one.</strong> The highest scores become its guesses for the next word.</li>
+      </ol>
+      <p class="intro__more">Below you can watch each step, then switch parts of the model off and see what changes.</p>
+    </details>
   </header>
+  <nav class="jump" aria-label="Sections">
+    <ul>
+      <li><a href="#s-prompt">Prompt</a></li>
+      <li><a href="#s-preds">Next word</a></li>
+      <li><a href="#s-attn">Attention</a></li>
+      <li><a href="#s-lens">Logit lens</a></li>
+      <li><a href="#s-roles">Head roles</a></li>
+      <li><a href="#s-int">Change it</a></li>
+      <li><a href="#s-gen">Keep writing</a></li>
+    </ul>
+  </nav>
   <noscript><p class="hs-card noscript">LLM Microscope runs GPT-2 in your browser with JavaScript. Turn JavaScript on to use it.</p></noscript>
   <main>
     <section id="status-card" class="hs-card status" aria-labelledby="h-status">
       <h2 id="h-status" class="sr-only">Model status</h2>
       <div class="status__row">
         <span class="hs-chip" id="status-chip">Loading</span>
-        <p id="status-text" class="status__text" aria-live="polite">Checking for a saved copy of GPT-2 small…</p>
+        <p id="status-text" class="status__text" aria-live="polite" tabindex="-1">Checking for a saved copy of GPT-2 small…</p>
         <button id="download" class="hs-btn" type="button" hidden>Download model</button>
+        <button id="retry" class="hs-btn" type="button" hidden>Try again</button>
       </div>
       <progress id="status-bar" max="1" value="0" aria-label="Model download"></progress>
     </section>
 
-    <section class="hs-card c-prompt" aria-labelledby="h-prompt">
+    <section id="s-prompt" class="hs-card c-prompt" aria-labelledby="h-prompt">
+      <p class="hs-eyebrow card-eyebrow">Your text</p>
       <h2 id="h-prompt">Prompt</h2>
       <form id="prompt-form" class="prompt" autocomplete="off">
         <label for="prompt" class="sr-only">Prompt</label>
@@ -53,8 +76,8 @@
           <button id="run" class="hs-btn" type="submit" disabled>Run</button>
         </div>
       </form>
-      <p class="hint">Tokens (click one to see what it attends to):</p>
-      <div id="tokens" class="tokens" role="group" aria-label="Prompt tokens"></div>
+      <p class="hint">How the model cuts your text into tokens (· is a space). Pick one to see what it looks at.</p>
+      <div id="tokens" class="tokens" role="group" aria-label="Prompt tokens"><span class="empty" data-waiting>Waiting for the model…</span></div>
       <p id="run-info" class="meta mono" aria-live="polite"></p>
       <div class="row share">
         <button id="share" class="hs-chip" type="button" disabled>Copy link</button>
@@ -63,13 +86,20 @@
       <p class="hint share__hint">The link holds your prompt, switched-off heads, steering and picked head. It stays in the address bar's #part, which browsers don't send to the server.</p>
     </section>
 
-    <section class="hs-card c-preds" aria-labelledby="h-preds">
+    <section id="s-preds" class="hs-card c-preds" aria-labelledby="h-preds">
+      <p class="hs-eyebrow card-eyebrow">The answer</p>
       <h2 id="h-preds">Next word</h2>
+      <p id="pred-summary" class="summary" aria-live="polite"></p>
       <p class="hint">The model's top 10 guesses. Pick one to add it and predict again.</p>
-      <ol id="preds" class="preds"><li class="empty">Waiting for the model…</li></ol>
+      <details class="plain">
+        <summary>In plain words</summary>
+        <p>GPT-2 gives each of its 50,257 tokens a score, then turns the scores into chances that add up to 100%. The bar shows each chance. With interventions on, the small number shows how far your changes moved it, in percentage points.</p>
+      </details>
+      <ol id="preds" class="preds"><li class="empty" data-waiting>Waiting for the model…</li></ol>
     </section>
 
-    <section class="hs-card c-gen" aria-labelledby="h-gen">
+    <section id="s-gen" class="hs-card c-gen" aria-labelledby="h-gen">
+      <p class="hs-eyebrow card-eyebrow">Try it out</p>
       <h2 id="h-gen">Keep writing</h2>
       <p class="hint">Let the model continue the prompt, always taking its top guess. With interventions on, the untouched model writes alongside, so you can see what your changes do to whole sentences.</p>
       <div class="row">
@@ -80,9 +110,14 @@
       <p id="gen-info" class="meta mono" aria-live="polite"></p>
     </section>
 
-    <section class="hs-card c-int" aria-labelledby="h-int">
+    <section id="s-int" class="hs-card c-int" aria-labelledby="h-int">
+      <p class="hs-eyebrow card-eyebrow">Change it</p>
       <h2 id="h-int">Interventions</h2>
       <p class="hint">Switch heads off or push the model in a direction. The next-word list then shows each change against the untouched run.</p>
+      <details class="plain">
+        <summary>In plain words</summary>
+        <p>Switching a head off removes what it adds to the model, like taking a part out of an engine to see what it did. Steering nudges the model's internal state from one phrase towards another at one layer, so its words drift that way. Nothing here retrains the model; it only changes this one run.</p>
+      </details>
       <h3 class="sub">Heads switched off</h3>
       <div id="ablated" class="chips" role="group" aria-label="Heads switched off"></div>
       <div class="row">
@@ -99,18 +134,25 @@
       </div>
     </section>
 
-    <section class="hs-card c-roles" aria-labelledby="h-roles">
+    <section id="s-roles" class="hs-card c-roles" aria-labelledby="h-roles">
+      <p class="hs-eyebrow card-eyebrow">Inside the model</p>
       <h2 id="h-roles">Head roles</h2>
       <p class="hint">Some heads do one recognisable job. These are the heads that do each job most strongly on your prompt, scored by how much attention they put where that job says to look. Pick one to inspect it.</p>
-      <div id="roles" class="roles"><p class="empty">Waiting for the model…</p></div>
+      <div id="roles" class="roles"><p class="empty" data-waiting>Waiting for the model…</p></div>
       <div class="row">
         <button id="find-induction" class="hs-chip" type="button">Find induction heads</button>
       </div>
     </section>
 
-    <section class="hs-card" aria-labelledby="h-attn">
+    <section id="s-attn" class="hs-card c-attn" aria-labelledby="h-attn">
+      <p class="hs-eyebrow card-eyebrow">Inside the model</p>
       <h2 id="h-attn">Attention heads</h2>
+      <p id="attn-summary" class="summary"></p>
       <p class="hint">12 layers × 12 heads. Each square shows which earlier tokens (columns) a head looks at from each token (rows). Pick a head to zoom in.</p>
+      <details class="plain">
+        <summary>In plain words</summary>
+        <p>Before it guesses, every token gathers information from the tokens before it. A head is one way of doing that: it decides how much each token looks at each earlier one. Brighter means more attention. Tokens can't look ahead, so the top-right half of each square stays dark.</p>
+      </details>
       <div class="attn">
         <div class="attn__grid">
           <canvas id="grid" width="360" height="360" role="img" tabindex="0" aria-label="Attention patterns of all 144 heads. Arrow keys pick a head." aria-describedby="grid-readout"></canvas>
@@ -121,27 +163,34 @@
             <label>Layer <select id="layer"></select></label>
             <label>Head <select id="head"></select></label>
           </div>
-          <canvas id="heat" width="360" height="360" role="img" aria-label="Attention pattern of the selected head"></canvas>
-          <p id="heat-readout" class="meta mono">Hover a cell for its weight.</p>
+          <canvas id="heat" width="360" height="360" role="img" tabindex="0" aria-label="Attention pattern of the selected head. Up and down arrows pick a token." aria-describedby="heat-readout"></canvas>
+          <p id="heat-readout" class="meta mono" aria-live="polite">Hover a cell for its weight.</p>
           <button id="ablate-toggle" class="hs-btn btn-ghost" type="button" aria-pressed="false">Switch off L9H9</button>
         </div>
       </div>
       <h3 class="sub">What <span id="query-label" class="mono">the last token</span> looks at</h3>
-      <p id="attn-text" class="attn-text"><span class="empty">Waiting for the model…</span></p>
+      <p id="attn-text" class="attn-text"><span class="empty" data-waiting>Waiting for the model…</span></p>
     </section>
 
-    <section class="hs-card" aria-labelledby="h-lens">
+    <section id="s-lens" class="hs-card c-lens" aria-labelledby="h-lens">
+      <p class="hs-eyebrow card-eyebrow">Inside the model</p>
       <h2 id="h-lens">Logit lens</h2>
+      <p id="lens-summary" class="summary"></p>
       <p class="hint">Reads the model's running state after every layer as if it were the last one, for <span id="lens-pos" class="mono">the last token</span>. Shows at which depth the final guess appears. Click a token above to pick another position.</p>
+      <details class="plain">
+        <summary>In plain words</summary>
+        <p>The model builds its answer a layer at a time. The logit lens asks, after each layer, "if you had to answer now, what would you say?" Early layers tend to guess common words; the real answer usually shows up partway through.</p>
+      </details>
       <div class="lens-wrap">
         <table class="lens">
+          <caption class="sr-only">The top guess after each layer</caption>
           <thead><tr><th scope="col">Depth</th><th scope="col">Top guess</th><th scope="col" class="lens__more">Runners-up</th><th scope="col">P(<span id="lens-final" class="mono">final</span>)</th></tr></thead>
-          <tbody id="lens"><tr><td colspan="4" class="empty">Waiting for the model…</td></tr></tbody>
+          <tbody id="lens"><tr><td colspan="4" class="empty" data-waiting>Waiting for the model…</td></tr></tbody>
         </table>
       </div>
     </section>
 
-    <section class="hs-card about" aria-labelledby="h-about">
+    <section id="s-about" class="hs-card about" aria-labelledby="h-about">
       <h2 id="h-about">About</h2>
       <p>This is OpenAI's GPT-2 small (124M parameters, 2019), compressed to 8-bit and running in plain TypeScript in a Web Worker. Weights are served from this site and cached by your browser. Attention patterns, the logit lens and the interventions all work on the real forward pass, not an approximation.</p>
       <p>The model is small and old: its guesses are often wrong, odd or biased. That is part of what makes it worth looking inside.</p>
