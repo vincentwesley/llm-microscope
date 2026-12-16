@@ -62,6 +62,8 @@ Before a session ends, update `docs/next-session.md`. Both of Vin's Claude accou
 
 Commit it with the session's work. Skip this only when the session changed nothing.
 
+Keep Vin's project sheet current too: at the end of every session, before reporting, update this project's row in its source tab of "Vin's Projects" (Focus Projects, Autopilot Projects or IRL & Robotics) with status, next step, open PRs and progress toward Done when. Never edit the Now or Shipped & Upkeep tabs.
+
 ## Done when
 
 Live at a public URL where GPT-2 small runs in the browser, shows next-word predictions, attention per head and the logit lens, and lets you switch heads off, with a README and demo GIF.

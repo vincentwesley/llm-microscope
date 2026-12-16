@@ -61,7 +61,7 @@ progress::-moz-progress-bar { background: var(--accent); }
   content: ""; position: absolute; inset: 0; transform-origin: left; transform: scaleX(var(--p));
   background: color-mix(in srgb, var(--accent) 28%, transparent);
 }
-.pred > span { position: relative; white-space: pre; }
+.pred > span:not(.sr-only) { position: relative; white-space: pre; }
 .pred:hover { border-color: var(--accent); }
 .pred__p { color: var(--fg-muted); }
 .preds li:first-child .pred { border-color: var(--accent); }
