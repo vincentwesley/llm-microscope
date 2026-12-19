@@ -2,7 +2,7 @@
 
 Look inside a real language model running in your browser. Type a prompt and watch GPT-2 small predict the next word. See what each of its 144 attention heads looks at, read its guess at every layer (the logit lens), and switch heads off or steer it to see what changes.
 
-![LLM Microscope: prompt, tokens and next-word predictions](docs/screenshots/overview-dark.jpg)
+![LLM Microscope: a preset prompt, the attention heads, switching off the name movers and the logit lens](docs/demo.gif)
 
 Nothing to install and no server: the model runs in a Web Worker on your own device, and what you type never leaves the page.
 

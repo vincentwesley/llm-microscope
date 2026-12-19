@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { guessLabel, headSummary, lensSummary, predictionSummary, progressText, sureness } from "../src/ui/explain";
+import { guessChange, guessLabel, headSummary, lensSummary, predictionSummary, progressText, sureness } from "../src/ui/explain";
 
 describe("explain", () => {
   it("names the top guess and how sure the model is", () => {
@@ -32,6 +32,8 @@ describe("explain", () => {
     expect(guessLabel({ token: " Mary", prob: 0.2, clean: 0.6 }, true)).toBe("Add “·Mary”, 20%, down 40 points from 60%");
     expect(guessLabel({ token: "x", prob: 0.3, clean: 0.25 }, true)).toBe("Add “x”, 30%, up 5.0 points from 25%");
     expect(guessLabel({ token: "x", prob: 0.3, clean: 0.3 }, true)).toBe("Add “x”, 30%, unchanged by your changes");
+    expect(guessChange({ token: "x", prob: 0.3, clean: 0.25 }, false)).toBe("");
+    expect(guessChange({ token: "x", prob: 0.2, clean: 0.6 }, true)).toBe(", down 40 points from 60%");
   });
 
   it("describes where a head looks", () => {
