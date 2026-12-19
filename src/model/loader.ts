@@ -1,7 +1,7 @@
 // Fetches the model chunks from the same origin, verifies them and keeps them in the Cache API.
 import type { Manifest } from "./weights";
 
-const CACHE = "llm-microscope-model";
+export const MODEL_CACHE = "llm-microscope-model";
 
 export async function sha256Hex(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
@@ -10,7 +10,7 @@ export async function sha256Hex(bytes: Uint8Array<ArrayBuffer>): Promise<string>
 
 async function openCache(): Promise<Cache | null> {
   try {
-    return "caches" in self ? await caches.open(CACHE) : null;
+    return "caches" in self ? await caches.open(MODEL_CACHE) : null;
   } catch {
     return null; // private mode or blocked storage: fetch every time
   }

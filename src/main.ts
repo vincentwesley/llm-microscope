@@ -4,8 +4,11 @@ import "./brand/logo-resize";
 import { applyTheme, nextTheme, type Theme } from "./theme";
 import { drawGrid, drawHeat, gridHit, type HeatLayout, type Pattern } from "./ui/attention";
 import { delta, pct, showToken } from "./ui/format";
+import { consentKey, mb, needsConsent, noticeText, planDownload } from "./ui/download";
 import { rankHeads, ROLES } from "./ui/heads";
 import { fromHash, toHash, type PageState } from "./ui/state";
+import { MODEL_CACHE } from "./model/loader";
+import type { Manifest } from "./model/weights";
 import { GEN_TOKENS, MAX_TOKENS, type GenToken, type LensReply, type Reply, type RunReply, type Steer } from "./worker/protocol";
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
@@ -67,7 +70,7 @@ let pendingGen = false;
 /** Id of the generation in progress, 0 when none. */
 let genJob = 0;
 
-function setStatus(chip: string, text: string, state: "loading" | "ready" | "error"): void {
+function setStatus(chip: string, text: string, state: "ask" | "loading" | "ready" | "error"): void {
   statusChip.textContent = chip;
   statusText.textContent = text;
   $("#status-card").dataset.state = state;
@@ -111,7 +114,65 @@ worker.onmessage = (e: MessageEvent<Reply>) => {
   }
 };
 worker.onerror = () => setStatus("Error", "The model worker failed to start. Try a recent Chrome, Edge, Firefox or Safari.", "error");
-worker.postMessage({ type: "load", base: `${import.meta.env.BASE_URL}model/` });
+
+// ---- first download: say how big it is and wait for a click; skip that once it's all cached ----
+const MODEL_BASE = `${import.meta.env.BASE_URL}model/`;
+const CONSENT = "model-download-ok";
+const downloadBtn = $<HTMLButtonElement>("#download");
+let consent = "";
+
+function startLoad(): void {
+  downloadBtn.hidden = true;
+  setStatus("Loading", "Loading GPT-2 small…", "loading");
+  worker.postMessage({ type: "load", base: MODEL_BASE });
+}
+
+/** Which chunks the Cache API already holds; null when this browser can't cache them. */
+async function cachedChunks(files: string[]): Promise<Set<string> | null> {
+  try {
+    if (!("caches" in self)) return null;
+    const cache = await caches.open(MODEL_CACHE);
+    const hits = await Promise.all(files.map((f) => cache.match(new URL(MODEL_BASE + f, location.href).href)));
+    return new Set(files.filter((_, i) => hits[i]));
+  } catch {
+    return null; // private mode or blocked storage
+  }
+}
+
+async function prepareLoad(): Promise<void> {
+  let manifest: Manifest;
+  try {
+    const res = await fetch(`${MODEL_BASE}manifest.json`, { cache: "no-cache" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    manifest = (await res.json()) as Manifest;
+  } catch (err) {
+    setStatus("Error", `Could not load the model: manifest: ${err instanceof Error ? err.message : String(err)}`, "error");
+    return;
+  }
+  const cached = await cachedChunks(manifest.chunks.map((c) => c.file));
+  const plan = planDownload(manifest.chunks, (f) => cached?.has(f) ?? false);
+  consent = consentKey(manifest.chunks);
+  let remembered = false;
+  try {
+    remembered = localStorage.getItem(CONSENT) === consent;
+  } catch {
+    /* storage blocked */
+  }
+  if (!needsConsent(plan, cached !== null, remembered)) return startLoad();
+  setStatus("Download needed", noticeText(plan, cached !== null), "ask");
+  downloadBtn.textContent = `Download ${mb(plan.missing)} MB`;
+  downloadBtn.hidden = false;
+}
+
+downloadBtn.addEventListener("click", () => {
+  try {
+    localStorage.setItem(CONSENT, consent);
+  } catch {
+    /* storage blocked: we just ask again next time */
+  }
+  startLoad();
+});
+void prepareLoad();
 
 function request(r: { text?: string; ids?: number[] }): void {
   pendingRun = r;
