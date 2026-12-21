@@ -21,6 +21,9 @@ const store = { get: () => readTheme(), set: (t: Theme) => writeTheme(t) };
 const intro = $<HTMLDetailsElement>("#intro");
 intro.open = readIntroOpen();
 intro.addEventListener("toggle", () => writeIntroOpen(intro.open));
+// "toggle" fires a moment after the click, so a reload straight after folding could miss it: save on the click too
+// (keyboard Enter and Space on the summary are clicks as well).
+intro.querySelector("summary")?.addEventListener("click", () => writeIntroOpen(!intro.open));
 
 const themeBtn = $<HTMLButtonElement>("#theme");
 function syncTheme(t: Theme): void {
