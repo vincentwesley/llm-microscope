@@ -8,6 +8,8 @@ export const GEN_TOKENS = 20;
 export interface Prediction {
   id: number;
   token: string;
+  /** The run's tokens plus this one, decoded together (what the prompt box shows after picking it). */
+  text: string;
   prob: number;
   /** Probability of the same token without interventions. */
   clean: number;
@@ -40,7 +42,10 @@ export interface RunReply {
   type: "result";
   id: number;
   ids: number[];
+  /** One label per token; a character split across tokens shows as "\uFFFD". */
   tokens: string[];
+  /** The tokens decoded together, so split characters stay whole (for the prompt box and the shared link). */
+  text: string;
   /** True when the prompt was cut to the last MAX_TOKENS tokens. */
   truncated: boolean;
   /** True when ablations or steering changed this run. */
