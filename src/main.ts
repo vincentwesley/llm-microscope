@@ -5,7 +5,7 @@ import { applyTheme, nextTheme, type Theme } from "./theme";
 import { drawGrid, drawHeat, gridHit, type HeatLayout, type Pattern } from "./ui/attention";
 import { delta, pct, showToken } from "./ui/format";
 import { consentKey, mb, needsConsent, noticeText, planDownload } from "./ui/download";
-import { guessLabel, headSummary, lensSummary, predictionSummary, progressText } from "./ui/explain";
+import { guessChange, headSummary, lensSummary, predictionSummary, progressText } from "./ui/explain";
 import { readConsent, readIntroOpen, readTheme, writeConsent, writeIntroOpen, writeTheme } from "./ui/prefs";
 import { rankHeads, ROLES } from "./ui/heads";
 import { fromHash, toHash, type PageState } from "./ui/state";
@@ -21,6 +21,9 @@ const store = { get: () => readTheme(), set: (t: Theme) => writeTheme(t) };
 const intro = $<HTMLDetailsElement>("#intro");
 intro.open = readIntroOpen();
 intro.addEventListener("toggle", () => writeIntroOpen(intro.open));
+// "toggle" fires a moment after the click, so a reload straight after folding could miss it: save on the click too
+// (keyboard Enter and Space on the summary are clicks as well).
+intro.querySelector("summary")?.addEventListener("click", () => writeIntroOpen(!intro.open));
 
 const themeBtn = $<HTMLButtonElement>("#theme");
 function syncTheme(t: Theme): void {
@@ -372,15 +375,18 @@ function show(r: RunReply): void {
       b.type = "button";
       b.style.setProperty("--p", String(p.prob));
       b.title = `Add "${p.token}" to the prompt`;
-      b.setAttribute("aria-label", guessLabel(p, r.intervened));
       const val = el("span", "pred__p mono", pct(p.prob));
       if (r.intervened) {
         const d = delta(p.prob, p.clean);
         const dv = el("span", `pred__d mono pred__d--${d.dir}`, d.text);
         dv.title = `${pct(p.clean)} without interventions`;
+        dv.setAttribute("aria-hidden", "true"); // read out in words by the note below
         val.prepend(dv);
       }
-      b.append(el("span", "pred__tok mono", showToken(p.token)), val);
+      // Name = "Add" + the visible text + the change in words, so it starts with what is on screen (WCAG 2.5.3).
+      b.append(el("span", "sr-only", "Add "), el("span", "pred__tok mono", showToken(p.token)), val);
+      const note = guessChange(p, r.intervened);
+      if (note) b.append(el("span", "sr-only", note));
       b.addEventListener("click", () => {
         promptEl.value += p.token;
         request({ ids: [...r.ids, p.id] });

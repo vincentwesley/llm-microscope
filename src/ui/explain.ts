@@ -31,12 +31,14 @@ export function predictionSummary(top: readonly Guess[], intervened: boolean): s
 
 /** Screen-reader label for one guess button. */
 export function guessLabel(g: Guess, intervened: boolean): string {
-  let s = `Add ${q(g.token)}, ${pct(g.prob)}`;
-  if (intervened) {
-    const d = delta(g.prob, g.clean);
-    s += d.dir === "same" ? ", unchanged by your changes" : `, ${d.dir === "up" ? "up" : "down"} ${d.text.slice(1)} points from ${pct(g.clean)}`;
-  }
-  return s;
+  return `Add ${q(g.token)}, ${pct(g.prob)}${guessChange(g, intervened)}`;
+}
+
+/** The change part of a guess's label (", down 3.9 points from 45%"), read after the visible text. Empty without interventions. */
+export function guessChange(g: Guess, intervened: boolean): string {
+  if (!intervened) return "";
+  const d = delta(g.prob, g.clean);
+  return d.dir === "same" ? ", unchanged by your changes" : `, ${d.dir === "up" ? "up" : "down"} ${d.text.slice(1)} points from ${pct(g.clean)}`;
 }
 
 /** What one head looks at most from the picked token. `row` holds its attention over every key position. */
