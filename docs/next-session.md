@@ -2,10 +2,10 @@
 
 ## Status
 - Status: In review
-- Updated: 2026-12-16
-- This session: demo GIF (`docs/demo.gif`, top of the README) and fresh README screenshots, recorded in the cloud with headless Chromium (`@sparticuz/chromium` + `playwright-core`, outside the repo). First real e2e run of the #12/#13 stack: 46/46 pass (desktop + 375 px) after fixing guess-button names (axe `label-content-name-mismatch`: "Add" + visible text + change in words, no `aria-label`) and the link test's second load (model already cached, no prompt). PR on `claude/project-thread-f0gl0y` into #13's branch, with #11 merged in.
-- Next step: nothing in the code; Done when needs only the live URL.
-- Waiting on Vin: merge #11 > #12 > this PR (into #13's branch) > #13; Cloudflare Pages (HANDOVER.md); merge or close Dependabot PR #10; decide whether `dependabot.yml` and CI stay (CLAUDE.md says zero Actions).
+- Updated: 2026-12-22
+- This session: `.devpulse.json` gives the DevPulse hub a cover picture (an existing README screenshot). Earlier today every open PR was merged into `main`, so the code is complete.
+- Next step: nothing in code. Done when needs only the live URL (Cloudflare Pages).
+- Waiting on Vin: Cloudflare Pages (HANDOVER.md, Cloudflare Pages step); decide whether `dependabot.yml` and CI stay (CLAUDE.md says zero Actions).
 
 ## Before anything
 1. Read `CLAUDE.md`, this file, `docs/PLAN.md`, `docs/DECISIONS.md`. Check `docs/HANDOVER.md` for the owner's open steps.
