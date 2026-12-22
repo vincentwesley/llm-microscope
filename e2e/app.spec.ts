@@ -6,6 +6,13 @@ test.setTimeout(180_000);
 
 async function ready(page: Page, url = "/") {
   await page.goto(url);
+  // A fresh page has an empty cache, so it asks before the download; a second visit in the same test loads from the cache without asking.
+  const ask = page.locator("#download");
+  await expect(ask.or(page.locator("#status-chip", { hasText: "Ready" })).first()).toBeVisible({ timeout: 30_000 });
+  if (await ask.isVisible()) {
+    await expect(page.locator("#status-text")).toContainText("129 MB download");
+    await ask.click();
+  }
   await expect(page.locator("#status-chip")).toHaveText("Ready", { timeout: 150_000 });
   await expect(page.locator("#preds li")).toHaveCount(10, { timeout: 60_000 });
 }
@@ -124,6 +131,53 @@ test("a link restores the prompt, interventions and picked head", async ({ page 
   page.on("pageerror", (e) => errors.push(e.message));
   await ready(page, "/#p=%E0%A4%A&off=%&head=99.99");
   expect(errors).toEqual([]);
+});
+
+test("asks before downloading the model", async ({ page }) => {
+  const chunks: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().includes("/model/chunks/")) chunks.push(r.url());
+  });
+  await page.goto("/");
+  await expect(page.locator("#status-chip")).toHaveText("Download needed");
+  await expect(page.locator("#download")).toHaveText("Download 129 MB");
+  await page.waitForTimeout(1000);
+  expect(chunks).toEqual([]);
+  // The empty panels say what they are waiting for.
+  await expect(page.locator("#preds .empty")).toHaveText("Download the model above to start.");
+});
+
+test("explains each panel in plain words", async ({ page }) => {
+  await ready(page);
+  await expect(page.locator("#pred-summary")).toContainText("top guess is “·Mary”");
+  await expect(page.locator("#attn-summary")).toContainText("From “·to”, L9H9 looks mostly at “·Mary”");
+  await expect(page.locator("#lens-summary")).toContainText("“·Mary”", { timeout: 60_000 });
+  await expect(page.locator("#preds .pred").first()).toHaveAccessibleName(/^Add ·Mary\s*\d+%$/);
+
+  // The zoomed head takes the keyboard too: up picks the token before.
+  await page.locator("#heat").focus();
+  await page.keyboard.press("ArrowUp");
+  await expect(page.locator("#tokens .tok").nth(12)).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#attn-summary")).toContainText("From “·drink”");
+
+  // With heads switched off, the summary says what the untouched model would have picked.
+  await page.getByRole("button", { name: "Switch off name movers" }).click();
+  await expect(page.locator("#pred-summary")).toContainText("Without your changes it would have picked “·Mary”", { timeout: 60_000 });
+  // Each guess is read as what is on screen, then its change in words.
+  await expect(page.locator("#preds .pred").first()).toHaveAccessibleName(/^Add ·\S+\s*\d+(\.\d)?%\s*, (up|down) [\d.]+ points from \d+(\.\d)?%$/);
+});
+
+test("remembers a folded intro and keeps the saved theme", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Light theme" }).click();
+  const intro = page.locator("#intro");
+  await expect(intro).toHaveAttribute("open", "");
+  await intro.locator("summary").click();
+  await expect(intro).not.toHaveAttribute("open", "");
+  await page.reload();
+  await expect(page.locator("#intro")).not.toHaveAttribute("open", "");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  expect(await page.evaluate(() => [localStorage.getItem("theme"), localStorage.getItem("llmm.intro")])).toEqual(["light", "closed"]);
 });
 
 test("theme toggle and credits", async ({ page }) => {
