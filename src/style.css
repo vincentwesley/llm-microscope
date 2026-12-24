@@ -13,6 +13,8 @@ h2 { font-size: 1.25rem; }
 .top h1 { margin: 0; font-size: clamp(2rem, 6vw, 3rem); line-height: 1.05; }
 .lede { flex-basis: 100%; margin: 0; max-width: 46rem; color: var(--fg-muted); }
 main { display: grid; gap: 1.5rem; }
+/* A grid item grows to fit its widest content by default; the lens table must scroll inside its card instead of widening the page. */
+main > * { min-width: 0; }
 .mono { font-family: var(--font-mono); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
 .hint, .meta { margin: 0.25rem 0 0.5rem; color: var(--fg-muted); font-size: 0.9rem; }
@@ -130,6 +132,7 @@ progress::-moz-progress-bar { background: var(--accent); }
 .lens__bar .mono { min-width: 4.5ch; text-align: right; font-size: 0.8rem; }
 @media (max-width: 560px) {
   .lens__more { display: none; }
+  .lens__bar { min-width: 6rem; }
 }
 
 /* Keep writing */

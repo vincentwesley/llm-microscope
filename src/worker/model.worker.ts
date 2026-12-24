@@ -1,9 +1,9 @@
 // Loads GPT-2 and runs it off the main thread. Tokenizer lives here too, to keep the page bundle small.
-import { decode, encode } from "gpt-tokenizer/encoding/r50k_base";
 import { END_OF_TEXT, run, Session, softmaxStats, steeringVector, topK, unembed, type RunOptions, type RunResult } from "../model/gpt2";
 import { loadModel } from "../model/loader";
 import { assemble, type Weights } from "../model/weights";
 import { MAX_TOKENS, type Interventions, type LensRow, type Reply, type Request } from "./protocol";
+import { tokenLabels, toIds, toText } from "./text";
 
 let weights: Weights | null = null;
 /** Residual streams of the last (possibly intervened) run, for the logit lens. */
@@ -17,7 +17,7 @@ const post = (m: Reply, transfer: Transferable[] = []) => self.postMessage(m, { 
 /** Steering phrases are read as words inside a sentence, so "Hate" becomes " Hate" (one token, not "H" + "ate"). */
 function prepare(text: string): number[] {
   const t = text.trim();
-  return t ? encode(" " + t).slice(-MAX_TOKENS) : [];
+  return t ? toIds(" " + t).slice(-MAX_TOKENS) : [];
 }
 
 function options(w: Weights, msg: Interventions): RunOptions {
@@ -65,7 +65,7 @@ async function generate(w: Weights, id: number, ids: number[], steps: number, op
         continue;
       }
       st.out.push(st.next);
-      post({ type: "token", id, stream: st.stream, text: decode(st.out) });
+      post({ type: "token", id, stream: st.stream, text: toText(st.out) });
       if (step < steps - 1) st.next = argmax(st.s.extend([st.next]).logits);
       await yieldToEvents();
       if (stopRequested) break;
@@ -103,10 +103,10 @@ self.onmessage = async (e: MessageEvent<Request>) => {
       });
       const finalId = decoded[decoded.length - 1].top[0].id;
       const rows: LensRow[] = decoded.map(({ logits, stats, top }) => ({
-        top: top.map((t) => ({ token: decode([t.id]), prob: t.prob })),
+        top: top.map((t) => ({ token: tokenLabels([t.id])[0], prob: t.prob })),
         final: Math.exp(logits[finalId] - stats.max) / stats.sum,
       }));
-      post({ type: "lens", id: msg.id, pos: msg.pos, finalToken: decode([finalId]), rows });
+      post({ type: "lens", id: msg.id, pos: msg.pos, finalToken: tokenLabels([finalId])[0], rows });
       return;
     }
 
@@ -116,7 +116,7 @@ self.onmessage = async (e: MessageEvent<Request>) => {
     }
 
     const t0 = performance.now();
-    let ids = msg.ids ?? encode(msg.text ?? "");
+    let ids = msg.ids ?? toIds(msg.text ?? "");
     if (ids.length === 0) throw new Error("Type a prompt first.");
     const truncated = ids.length > MAX_TOKENS;
     if (truncated) ids = ids.slice(-MAX_TOKENS);
@@ -133,14 +133,15 @@ self.onmessage = async (e: MessageEvent<Request>) => {
 
     const top = topK(r.logits, 10).map((t) => ({
       id: t.id,
-      token: decode([t.id]),
+      token: tokenLabels([t.id])[0],
+      text: toText([...ids, t.id]),
       prob: t.prob,
       clean: Math.exp(clean!.logits[t.id] - base.max) / base.sum,
     }));
     const { nLayer, nHead } = w.config;
     // attn buffers are transferred, so the worker no longer holds them (lastRun keeps only resid).
     post(
-      { type: "result", id: msg.id, ids, tokens: ids.map((i) => decode([i])), truncated, intervened, top, attn: r.attn, nLayer, nHead, ms: performance.now() - t0 },
+      { type: "result", id: msg.id, ids, tokens: tokenLabels(ids), text: toText(ids), truncated, intervened, top, attn: r.attn, nLayer, nHead, ms: performance.now() - t0 },
       r.attn.map((a) => a.buffer),
     );
   } catch (err) {
