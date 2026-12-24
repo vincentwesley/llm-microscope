@@ -2,8 +2,8 @@
 
 ## Status
 - Status: In review
-- Updated: 2026-12-22
-- This session: bug hunt (finecomb over model loading, cache, download notice, worker, logit lens, head switches, link state; 375 px in the browser). Draft PR fixes four real bugs, each with a test: a prompt containing `<|endoftext|>` threw instead of running; Chinese/Japanese text (and other characters split across tokens) came out as "\uFFFD" in shared links, "Use as prompt" and picked guesses; walking the head grid with the arrow keys could hit Safari's address-update cap, which threw inside redraw so the grid stopped following the keys; at 375 px and 320 px the logit-lens table widened the whole page by 10 px (sideways scroll).
+- Updated: 2026-12-25
+- This session: bug hunt (finecomb over model loading, cache, download notice, worker, logit lens, head switches, link state; 375 px in the browser). Draft PR fixes four real bugs, each with a test: a prompt containing `<|endoftext|>` threw instead of running; Chinese/Japanese text (and other characters split across tokens) came out as "\uFFFD" in shared links, "Use as prompt" and picked guesses; walking the head grid with the arrow keys could hit Safari's address-update cap, which threw inside redraw so the grid stopped following the keys; at 375 px and 320 px the logit-lens table widened the whole page by 10 px (sideways scroll). Also (25 Dec): the README opens with where to run it, the stage and a picture. The site's headers ask browsers to always use HTTPS.
 - Next step: nothing in code. Done when needs only the live URL (Cloudflare Pages).
 - Waiting on Vin: merge the bug-hunt draft; Cloudflare Pages (HANDOVER.md, Cloudflare Pages step); decide whether `dependabot.yml` and CI stay (CLAUDE.md says zero Actions).
 
