@@ -242,3 +242,8 @@ main > section { scroll-margin-top: 4rem; }
 @media (min-width: 1100px) {
   .jump { max-width: 76rem; }
 }
+
+/* Windows contrast themes replace every background and drop shadows: what is chosen or drawn as a small shape is redrawn with the theme's own colours. */
+@media (forced-colors: active) {
+  .tok[aria-pressed="true"], .btn-ghost[aria-pressed="true"], .role .hs-chip[aria-pressed="true"] { forced-color-adjust: none; color: HighlightText; background: Highlight; border-color: Highlight; }
+}
