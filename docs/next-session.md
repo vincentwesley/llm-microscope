@@ -2,7 +2,8 @@
 
 ## Status
 - Status: In review
-- Updated: 2026-12-27
+- Updated: 2026-12-29
+- 29 Dec (builder, Inbox 548): with a phone's text at 200% on a 360 px screen the steering fields, the attention panel and its pickers, the title and the logo picker ran past the edge (grids now use minmax(0, 1fr), a block for very large text at the end of src/style.css); on a short window Shift+Tab back up the page left the "Find induction heads" chip under the sticky section links (scroll-margin-top on main's controls). Tests: e2e/text-200.spec.ts, e2e/keyboard-sticky.spec.ts. Reading-help spacing at 320 px: fine. 48 unit, 60 e2e.
 - 27 Dec (builder, Inbox 399): with a Windows contrast theme on, the chosen token, head role and logo size looked like the rest; redrawn with the theme's own colours at the end of src/style.css and src/brand/logo.css (test in e2e/logo.spec.ts). Anything new that is only a background or a shadow needs a line there.
 - This session: bug hunt (finecomb over model loading, cache, download notice, worker, logit lens, head switches, link state; 375 px in the browser). Draft PR fixes four real bugs, each with a test: a prompt containing `<|endoftext|>` threw instead of running; Chinese/Japanese text (and other characters split across tokens) came out as "\uFFFD" in shared links, "Use as prompt" and picked guesses; walking the head grid with the arrow keys could hit Safari's address-update cap, which threw inside redraw so the grid stopped following the keys; at 375 px and 320 px the logit-lens table widened the whole page by 10 px (sideways scroll). Also (25 Dec): the README opens with where to run it, the stage and a picture. The site's headers ask browsers to always use HTTPS.
 - Next step: nothing in code. Done when needs only the live URL (Cloudflare Pages).

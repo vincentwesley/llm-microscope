@@ -69,11 +69,11 @@ progress::-moz-progress-bar { background: var(--accent); }
 .preds li:first-child .pred { border-color: var(--accent); }
 
 /* attention */
-.attn { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; align-items: start; }
+.attn { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.25rem; align-items: start; }
 .attn canvas { display: block; width: 100%; aspect-ratio: 1; image-rendering: pixelated; }
 #grid { cursor: pointer; }
 #heat { cursor: crosshair; }
-.pickers { display: flex; gap: 1rem; margin-bottom: 0.5rem; }
+.pickers { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; margin-bottom: 0.5rem; }
 .pickers label { display: flex; align-items: center; gap: 0.4rem; font: 400 0.8rem var(--font-label); text-transform: uppercase; letter-spacing: 0.06em; color: var(--fg-muted); }
 .pickers select { min-height: 36px; padding: 0 0.5rem; font: 1rem var(--font-mono); color: var(--fg); background: var(--bg); border: 0; border-radius: 0; box-shadow: var(--pix); }
 .attn-text { margin: 0; line-height: 2; font-size: 0.95rem; white-space: pre-wrap; }
@@ -84,7 +84,7 @@ progress::-moz-progress-bar { background: var(--accent); }
 .about p { max-width: 46rem; }
 
 @media (max-width: 720px) {
-  .attn { grid-template-columns: 1fr; }
+  .attn { grid-template-columns: minmax(0, 1fr); }
 }
 @media (prefers-reduced-motion: no-preference) {
   .pred::before { transition: transform 0.4s var(--fx-ease); }
@@ -109,13 +109,13 @@ progress::-moz-progress-bar { background: var(--accent); }
 .row { margin-top: 0.75rem; }
 .chips .hint { margin: 0; }
 .chip--off { color: var(--warn-text); }
-.steer { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 0.75rem 1rem; align-items: end; }
-.steer label { display: grid; gap: 0.3rem; font: 400 0.8rem var(--font-label); text-transform: uppercase; letter-spacing: 0.06em; color: var(--fg-muted); }
+.steer { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: 0.75rem 1rem; align-items: end; }
+.steer label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.3rem; font: 400 0.8rem var(--font-label); text-transform: uppercase; letter-spacing: 0.06em; color: var(--fg-muted); }
 .steer input[type="text"], .steer select {
   min-height: 40px; padding: 0 0.6rem; font: 1rem var(--font-mono); color: var(--fg); background: var(--bg);
-  border: 0; border-radius: 0; box-shadow: var(--pix);
+  border: 0; border-radius: 0; box-shadow: var(--pix); width: 100%; min-width: 0; box-sizing: border-box;
 }
-.steer input[type="range"] { min-height: 40px; accent-color: var(--accent); }
+.steer input[type="range"] { min-width: 0; min-height: 40px; accent-color: var(--accent); }
 .steer output { color: var(--fg); }
 
 /* logit lens */
@@ -206,6 +206,9 @@ progress::-moz-progress-bar { background: var(--accent); }
 }
 .jump a:hover, .jump a:focus-visible { color: var(--fg); border-bottom-color: var(--accent); }
 main > section { scroll-margin-top: 4rem; }
+/* Anything that gets the keyboard stops clear of the sticky section links (Shift+Tab back up the page used to leave a
+   preset chip under them). */
+main :is(a, button, input, select, textarea, summary, canvas, [tabindex]):not(.jump *) { scroll-margin-top: 4.5rem; }
 @supports (backdrop-filter: blur(4px)) { .jump { backdrop-filter: blur(6px); } }
 
 .card-eyebrow { margin-bottom: 0.35rem; font-size: 0.75rem; }
@@ -246,4 +249,11 @@ main > section { scroll-margin-top: 4rem; }
 /* Windows contrast themes replace every background and drop shadows: what is chosen or drawn as a small shape is redrawn with the theme's own colours. */
 @media (forced-colors: active) {
   .tok[aria-pressed="true"], .btn-ghost[aria-pressed="true"], .role .hs-chip[aria-pressed="true"] { forced-color-adjust: none; color: HighlightText; background: Highlight; border-color: Highlight; }
+}
+
+/* Very large text (a phone's text setting turned up: from about 120% on a 360px screen): long words break and the logo
+   picker wraps instead of running off the side. At normal sizes none of this applies. */
+@media (max-width: 18.99rem) {
+  :where(h1, h2, h3, p, li, label, button, dd, dt) { overflow-wrap: anywhere; }
+  .studio-signoff .logo-pick { flex-wrap: wrap; border-radius: 1.5rem; }
 }
