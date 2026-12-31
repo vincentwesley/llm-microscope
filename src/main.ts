@@ -9,6 +9,7 @@ import { guessChange, headSummary, lensSummary, predictionSummary, progressText 
 import { readConsent, readIntroOpen, readTheme, writeConsent, writeIntroOpen, writeTheme } from "./ui/prefs";
 import { rankHeads, ROLES } from "./ui/heads";
 import { fromHash, toHash, type PageState } from "./ui/state";
+import { hashWriter } from "./ui/hashwrite";
 import { MODEL_CACHE } from "./model/loader";
 import type { Manifest } from "./model/weights";
 import { GEN_TOKENS, MAX_TOKENS, type GenToken, type LensReply, type Reply, type RunReply, type Steer } from "./worker/protocol";
@@ -290,7 +291,7 @@ let gen: { prompt: string; text: [string, string] } | null = null;
 
 function startGen(r: RunReply): void {
   const two = r.intervened;
-  gen = { prompt: r.tokens.join(""), text: ["", ""] };
+  gen = { prompt: r.text, text: ["", ""] };
   genBtn.disabled = true;
   genStop.hidden = false;
   $("#gen-info").textContent = "Writing…";
@@ -388,7 +389,10 @@ function show(r: RunReply): void {
       const note = guessChange(p, r.intervened);
       if (note) b.append(el("span", "sr-only", note));
       b.addEventListener("click", () => {
-        promptEl.value += p.token;
+        // Swap the run's own text for it plus the token, decoded together, so a character split across tokens
+        // (Chinese, Japanese, many emoji) comes out whole once its last piece is picked.
+        const box = promptEl.value;
+        promptEl.value = box.endsWith(r.text) ? box.slice(0, box.length - r.text.length) + p.text : box + p.token;
         request({ ids: [...r.ids, p.id] });
       });
       li.append(b);
@@ -663,13 +667,20 @@ renderAblated();
 // ---- shareable link ----
 /** The fragment this page last wrote, so our own updates don't trigger a reload of state. */
 let ownHash = "";
+const hashes = hashWriter({
+  current: () => location.hash,
+  replace: (h) => {
+    ownHash = h;
+    history.replaceState(null, "", h);
+  },
+  now: () => performance.now(),
+  later: (fn, ms) => window.setTimeout(fn, ms),
+});
 function syncHash(r: RunReply): void {
-  const s = steer();
-  const h = toHash({ prompt: r.tokens.join(""), ablate: [...ablated], steer: s, layer: sel.layer, head: sel.head });
-  if (h === location.hash) return;
-  ownHash = h;
-  history.replaceState(null, "", h);
+  hashes.set(toHash({ prompt: r.text, ablate: [...ablated], steer: steer(), layer: sel.layer, head: sel.head }));
 }
+// A write still waiting when the tab closes would otherwise be lost from the address (and from history).
+window.addEventListener("pagehide", () => hashes.flush());
 
 function applyState(s: Partial<PageState>): void {
   if (s.prompt !== undefined) promptEl.value = s.prompt;
@@ -700,6 +711,7 @@ window.addEventListener("hashchange", () => {
 
 const shareInfo = $("#share-info");
 $("#share").addEventListener("click", async () => {
+  hashes.flush(); // copy the current state, not the one from before the last few changes
   try {
     await navigator.clipboard.writeText(location.href);
     shareInfo.textContent = "Link copied.";
